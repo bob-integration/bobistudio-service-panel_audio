@@ -78,6 +78,11 @@ NOTE_CHANNEL_LEFT = 0x30
 NOTE_CHANNEL_RIGHT = 0x31
 NOTE_FLIP = 0x32
 NOTE_GLOBAL = 0x33
+# Boutons de « vue » de la convention (rangée des types de pistes) : on en prend deux pour choisir la
+# COUCHE des faders — pistes audio → tranches, bus → bus. Numéros de la documentation publique,
+# à confirmer à la capture.
+NOTE_VIEW_AUDIO_TRACKS = 0x40
+NOTE_VIEW_BUSES = 0x43
 
 CC_VPOT = 0x10                          # rotation : 0x10 + voie
 CC_VPOT_RING = 0x30                     # couronne : 0x30 + voie
@@ -100,6 +105,7 @@ GLOBAL_BUTTONS = {
     NOTE_ASSIGN_INSTRUMENT: "assign_instrument", NOTE_BANK_LEFT: "bank_left",
     NOTE_BANK_RIGHT: "bank_right", NOTE_CHANNEL_LEFT: "channel_left",
     NOTE_CHANNEL_RIGHT: "channel_right", NOTE_FLIP: "flip", NOTE_GLOBAL: "global",
+    NOTE_VIEW_AUDIO_TRACKS: "view_tracks", NOTE_VIEW_BUSES: "view_buses",
 }
 GLOBAL_NOTES = {v: k for k, v in GLOBAL_BUTTONS.items()}
 STRIP_BUTTON_BASE = {name: base for base, name in _STRIP_BUTTONS}

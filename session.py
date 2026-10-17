@@ -13,7 +13,10 @@ Une passe :
   2. console : la résoudre par sa RÉFÉRENCE (emplacement ou instance, jamais le vmid), lire son
      document (/doc?live=1) et les droits de l'opérateur ;
   3. recevoir ce que la surface a envoyé → adaptateur → écritures (un lot) + commandes de groupe ;
-  4. vue faders (/doc?faders=1, ~10 Hz) ; document relu si sa `version` change ;
+  4. vue faders (/doc?faders=1, ~10 Hz) ; document (/doc?live=1) relu quand `rev` change — `rev`
+     change à CHAQUE écriture acceptée, nos propres gestes compris : la relecture est donc
+     regroupée (DOC_RELOAD_MIN_S), sinon un fader qu'on tient relirait 21 Ko dix fois par seconde
+     (mesuré coûteux sur la console mono-cœur, 2026-10-16) ;
   5. mesures (/meters, page affichée seulement), envoyées quand `seq` change ;
   6. rendu : ce qui a changé part vers la surface.
 """
@@ -34,6 +37,7 @@ RIGHTS_REFRESH_S = 5.0
 RETRY_S = 5.0
 UNAVAILABLE_RETRY_S = 15.0
 RECEIVE_S = 0.02
+DOC_RELOAD_MIN_S = 1.0
 
 # États publiés (codes stables : l'interface les traduit, cf. i18n `state.<code>`)
 ST_STOPPED = "stopped"
@@ -46,35 +50,51 @@ ST_CONNECTED = "connected"
 
 
 class Groups:
-    """État PARTAGÉ des surfaces d'un même opérateur sur une même console : décalage de page, mode
-    d'encodeur, bus aux. Deux surfaces côte à côte forment une seule surface de 16 tranches : la
-    surface d'indice k montre les tranches [décalage + 8k, décalage + 8k + 8)."""
+    """État PARTAGÉ des surfaces d'un même opérateur sur une même console : couche affichée (tranches
+    ou bus), décalage PAR COUCHE, mode d'encodeur, bus aux. Deux surfaces côte à côte forment une
+    surface élargie : la surface d'indice k montre les voies [décalage + 8k, décalage + 8k + 8) de la
+    couche affichée."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.g = {}
 
+    @staticmethod
+    def _new(start_offset=0):
+        return {"layer": "strips", "offsets": {"strips": max(0, int(start_offset)), "buses": 0},
+                "mode": "pan", "aux": None, "rev": 0}
+
+    @staticmethod
+    def _view(st):
+        out = dict(st, offsets=dict(st["offsets"]))
+        out["offset"] = st["offsets"].get(st["layer"], 0)
+        return out
+
     def get(self, key, start_offset=0):
         with self.lock:
             st = self.g.get(key)
             if st is None:
-                st = self.g[key] = {"offset": max(0, int(start_offset)), "mode": "pan", "aux": None, "rev": 0}
-            return dict(st)
+                st = self.g[key] = self._new(start_offset)
+            return self._view(st)
 
-    def update(self, key, **kw):
+    def update(self, key, offset=None, **kw):
         with self.lock:
-            st = self.g.setdefault(key, {"offset": 0, "mode": "pan", "aux": None, "rev": 0})
-            st.update(kw)
-            st["offset"] = max(0, int(st["offset"]))
+            st = self.g.setdefault(key, self._new())
+            if kw.get("layer") not in (None,) + ad.LAYERS:
+                kw.pop("layer")
+            st.update({k: v for k, v in kw.items() if k in ("layer", "mode", "aux")})
+            if offset is not None:
+                st["offsets"][st["layer"]] = max(0, int(offset))
             st["rev"] += 1
-            return dict(st)
+            return self._view(st)
 
     def shift(self, key, delta, limit):
         with self.lock:
-            st = self.g.setdefault(key, {"offset": 0, "mode": "pan", "aux": None, "rev": 0})
-            st["offset"] = max(0, min(max(0, int(limit) - 1), st["offset"] + int(delta)))
+            st = self.g.setdefault(key, self._new())
+            cur = st["offsets"].get(st["layer"], 0)
+            st["offsets"][st["layer"]] = max(0, min(max(0, int(limit) - 1), cur + int(delta)))
             st["rev"] += 1
-            return dict(st)
+            return self._view(st)
 
     def reset(self):
         with self.lock:
@@ -89,7 +109,8 @@ class Session:
         self.index = int(index)                 # rang parmi les surfaces de l'opérateur sur cette console
         self.profile = pf.get(cfg.get("profile"))
         self.adapter = ad.Adapter(self.profile, now=world.now)
-        self.adapter.listen_pref = str(cfg.get("listen_bus") or "")
+        self.adapter.listen_override = str(cfg.get("listen_bus") or "")
+        self.layout_id = str(cfg.get("layout") or "")
         self.group_key = (cfg.get("operator_id"), cfg.get("console"))
         n = self.adapter.n
         start = max(1, int(cfg.get("start_page") or 1))
@@ -105,6 +126,9 @@ class Session:
         self.next_try = 0.0
         self.next_faders = self.next_meters = self.next_rights = 0.0
         self.meter_seq = None
+        self.doc_dirty = False
+        self.last_doc_load = None
+        self.doc_loads = 0
         self.rx, self.tx, self.writes = 0, 0, 0
         self.stop_evt = threading.Event()
         self.thread = None
@@ -127,7 +151,8 @@ class Session:
         g = self.groups.get(self.group_key)
         return {"id": self.cfg.get("id"), "state": self.state, "error": self.error,
                 "connected": self.state == ST_CONNECTED, "page": self.page(),
-                "mode": g["mode"], "aux": g["aux"], "strips": self.adapter.page_ids(),
+                "mode": g["mode"], "aux": g["aux"], "layer": g["layer"], "strips": self.adapter.page_ids(),
+                "layout": self.layout_id, "layout_found": self.adapter.disposition is not None,
                 "read_only": not self.adapter.writable, "console_vmid": (self.console or {}).get("vmid"),
                 "listen_bus": self.adapter.listen, "rx": self.rx, "tx": self.tx, "writes": self.writes,
                 "since_s": round(self.world.now() - self.since, 1)}
@@ -170,7 +195,10 @@ class Session:
                 self.next_faders = now + FADERS_POLL_S
                 try:
                     if self.adapter.update_faders(self.client.get_faders()):
-                        self._load_doc()
+                        self.doc_dirty = True
+                    if self.doc_dirty and (self.last_doc_load is None
+                                           or now - self.last_doc_load >= DOC_RELOAD_MIN_S):
+                        self._load_doc(with_rev=False)
                 except Exception as e:
                     self._lose_console(str(e))
             if self.client is not None and self.meters is not None and now >= self.next_meters:
@@ -251,16 +279,40 @@ class Session:
         self._set_state(ST_CONNECTED)
 
     def _refresh_rights(self):
+        """Droits, monitoring de l'opérateur et disposition : tout ce qui peut changer côté serveur
+        sans que le document change. Relu à chaque document et toutes les RIGHTS_REFRESH_S."""
         self.next_rights = self.world.now() + RIGHTS_REFRESH_S
         perms, mine, restricted = self.world.rights(self.user, self.console["vmid"])
         self.client.perms = perms
         self.adapter.writable = "plugins.operate" in perms
         self.adapter.set_operable(ad.operable_ids(self.adapter.doc, mine, restricted))
+        try:
+            self.adapter.set_operator_listen(self.world.monitors().listen_for(self.console, self.user, self.adapter.doc))
+        except Exception as e:
+            log.debug("ControlSurface[%s]: operator monitoring: %s", self.cfg.get("id"), e)
+        disp = None
+        if self.layout_id:
+            try:
+                disp = self.world.layouts().get(self.console, self.user, self.layout_id, self.adapter.doc)
+            except Exception as e:
+                log.debug("ControlSurface[%s]: layout: %s", self.cfg.get("id"), e)
+        if (disp or None) != self.adapter.disposition:
+            if self.layout_id and disp is None:
+                log.info("ControlSurface[%s]: layout %r unknown — following the general layout",
+                         self.cfg.get("id"), self.layout_id)
+            self.adapter.set_disposition(disp)
 
-    def _load_doc(self):
+    def _load_doc(self, with_rev=True):
+        # `rev` lu AVANT le document : une écriture qui tombe entre les deux changera `rev` à la passe
+        # suivante, au lieu d'être manquée.
+        if with_rev:
+            self.adapter.update_faders(self.client.get_faders())
         doc = self.client.get_doc()
         if not isinstance(doc, dict):
             raise RuntimeError("unreadable /doc")
+        self.doc_dirty = False
+        self.last_doc_load = self.world.now()
+        self.doc_loads += 1
         self.adapter.load_doc(doc, None)
         self._refresh_rights()
         g = self.groups.get(self.group_key)
@@ -276,9 +328,11 @@ class Session:
 
     def _command(self, c):
         if c[0] == "shift":
-            self.groups.shift(self.group_key, c[1], len(self.adapter.order))
+            self.groups.shift(self.group_key, c[1], self.adapter.slot_count())
         elif c[0] == "mode":
             self.groups.update(self.group_key, mode=c[1], aux=c[2])
+        elif c[0] == "layer":
+            self.groups.update(self.group_key, layer=c[1])
 
     def _sync_group(self):
         g = self.groups.get(self.group_key)
@@ -286,8 +340,8 @@ class Session:
             return
         self.group_rev = g["rev"]
         off = g["offset"] + self.index * self.adapter.n
-        if off != self.adapter.offset:
-            self.adapter.set_offset(off)
+        if (g["layer"], off) != (self.adapter.layer, self.adapter.offset):
+            self.adapter.set_view(g["layer"], off)
             self.meter_seq = None
         if g["mode"] != self.adapter.mode or g["aux"] != self.adapter.aux_bus:
             try:
@@ -357,3 +411,11 @@ class RealWorld:
     def rights(self, user, vmid):
         from .console_client import operator_rights
         return operator_rights(user, vmid)
+
+    def monitors(self):
+        from .sources import NullMonitorSource      # À FAIRE : contrat de la session Audio
+        return NullMonitorSource()
+
+    def layouts(self):
+        from .sources import NullDispositionSource  # À FAIRE : contrat de la session Audio
+        return NullDispositionSource()

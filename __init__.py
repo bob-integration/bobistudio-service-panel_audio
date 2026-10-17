@@ -11,6 +11,8 @@ Une surface est liée à UNE console (par sa référence d'emplacement ou d'inst
 cf. « Identité d'un conteneur » du CLAUDE.md) et à UN opérateur : elle agit avec SES droits (zones de
 la console) et son PFL va dans SON monitoring. Plusieurs surfaces du même opérateur sur la même
 console forment une surface élargie : pages consécutives (1-8, 9-16), mode d'encodeur commun.
+Les faders portent deux COUCHES : les tranches, dans l'ordre et les pages d'une DISPOSITION de la
+console (la générale par défaut), et les bus (cf. adapter.py).
 
 Un fil par surface (session.py) ; la logique est dans adapter.py (sans E/S), le protocole dans mcu.py
 (sans E/S), le transport dans transport.py (INTERFACE seule : le transport réel est à mesurer sur
@@ -89,7 +91,9 @@ def normalize_surface(data, base=None):
     if "start_page" in d or not base:
         s["start_page"] = max(1, _int(d.get("start_page"), 1) or 1)
     if "listen_bus" in d or not base:
-        s["listen_bus"] = str(d.get("listen_bus") or "").strip()
+        s["listen_bus"] = str(d.get("listen_bus") or "").strip()      # SURCHARGE facultative du monitoring
+    if "layout" in d or not base:
+        s["layout"] = str(d.get("layout") or "").strip()[:64]           # "" = disposition générale
     if "enabled" in d or not base:
         s["enabled"] = bool(d.get("enabled", True))
     if not s.get("name"):
@@ -208,19 +212,34 @@ def _session_of(surface_id):
     return sess
 
 
-def set_page(surface_id, page):
-    """Met la surface `surface_id` sur la page `page` (1-based) — ses voisines suivent."""
+def set_page(surface_id, page, layer=None):
+    """Met la surface `surface_id` sur la page `page` (1-based) de la couche `layer` (None = celle
+    affichée) — ses voisines suivent."""
+    from .adapter import LAYERS
     sess = _session_of(surface_id)
+    if layer and layer not in LAYERS:
+        raise RuntimeError("couche inconnue : %s" % layer)
     n = sess.adapter.n
     off = (max(1, int(page)) - 1 - sess.index) * n
+    if layer:
+        _groups.update(sess.group_key, layer=layer)
     _groups.update(sess.group_key, offset=max(0, off))
     return sess.page()
 
 
 def step_page(surface_id, delta):
     sess = _session_of(surface_id)
-    _groups.shift(sess.group_key, int(delta) * sess.adapter.n, len(sess.adapter.order))
+    _groups.shift(sess.group_key, int(delta) * sess.adapter.n, sess.adapter.slot_count())
     return sess.page()
+
+
+def set_layer(surface_id, layer):
+    from .adapter import LAYERS
+    if layer not in LAYERS:
+        raise RuntimeError("couche inconnue : %s" % layer)
+    sess = _session_of(surface_id)
+    _groups.update(sess.group_key, layer=layer)
+    return True
 
 
 def set_encoder_mode(surface_id, mode, aux=None):
@@ -266,7 +285,9 @@ def run_action(action_id, params, ctx):
     if not sid:
         raise RuntimeError("surface à choisir")
     if action_id == "set_page":
-        return set_page(sid, _int(p.get("page"), 1) or 1)
+        return set_page(sid, _int(p.get("page"), 1) or 1, str(p.get("layer") or "") or None)
+    if action_id == "set_layer":
+        return set_layer(sid, str(p.get("layer") or "strips"))
     if action_id == "step_page":
         return step_page(sid, _int(p.get("delta"), 1) or 0)
     if action_id == "set_encoder_mode":
@@ -290,6 +311,8 @@ def read_state(state_id, ctx):
             return bool(live.get("connected"))
         if what == "page":
             return live.get("page")
+        if what == "layer":
+            return live.get("layer")
     return None
 
 
@@ -300,7 +323,7 @@ def _user_label(u):
 
 
 def consoles():
-    """Consoles adressables : [{ref, label, vmid, listens:[{id,label}], aux:[{id,label}]}]. Référence =
+    """Consoles adressables : [{ref, label, vmid, listens, aux, layouts}]. Référence =
     l'emplacement s'il y en a un (survit au remplacement), sinon l'instance. Lu dans le document
     PERSISTÉ : aucun appel réseau pour remplir un formulaire."""
     import json
@@ -320,8 +343,12 @@ def consoles():
         doc = plugin_zones.load_doc(c["vmid"], "console")
         buses = [b for b in doc.get("buses") or [] if isinstance(b, dict) and b.get("id")]
         pick = lambda k: [{"id": b["id"], "label": b.get("label") or b["id"]} for b in buses if b.get("kind") == k]
+        try:
+            layouts = WORLD.layouts().list_for(c, None) or []
+        except Exception:
+            layouts = []
         out.append({"ref": ref, "label": (role or {}).get("label") or c.get("hostname") or str(c["vmid"]),
-                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux")})
+                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux"), "layouts": layouts})
     return sorted(out, key=lambda x: str(x["label"]).lower())
 
 

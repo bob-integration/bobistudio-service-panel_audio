@@ -1,7 +1,7 @@
 {
   "service.control_surface.label": "Surfaces de contrôle",
   "service.control_surface.title": "Surfaces de contrôle de la console audio",
-  "service.control_surface.intro": "Une surface est liée à UNE console et à UN opérateur : elle agit avec ses droits (zones de la console) et son PFL va dans son monitoring. Deux surfaces du même opérateur sur la même console se suivent : tranches 1-8, puis 9-16.",
+  "service.control_surface.intro": "Une surface est liée à UNE console et à UN opérateur : elle agit avec ses droits (zones de la console) et son PFL va dans son monitoring. Elle suit une disposition de la console (ordre et pages des tranches) ; une tranche que l'opérateur ne peut pas opérer garde sa place, inerte. Les boutons de vue « pistes » / « bus » (ou « global ») basculent les faders sur les bus. Deux surfaces du même opérateur sur la même console se suivent : 1-8, puis 9-16.",
   "service.control_surface.enabled": "Service activé",
   "service.control_surface.standby": "Contrôleur de secours : les surfaces ne sont pilotées que par le contrôleur actif.",
   "service.control_surface.transport_note": "Première version sans matériel : la liaison réseau avec la surface sera écrite après mesure sur l'appareil réel. D'ici là, une surface activée affiche « Transport non disponible ».",
@@ -18,7 +18,7 @@
   "service.control_surface.none": "— aucune —",
   "service.control_surface.disabled": "Désactivée",
   "service.control_surface.read_only": "Lecture seule : l'opérateur n'a pas le droit d'opérer les plugins",
-  "service.control_surface.page": "Page · encodeurs",
+  "service.control_surface.page": "Couche, page · encodeurs",
   "service.control_surface.f_state": "État",
   "service.control_surface.f_name": "Nom",
   "service.control_surface.f_profile": "Profil",
@@ -26,8 +26,8 @@
   "service.control_surface.f_port": "Port (0 = celui du profil)",
   "service.control_surface.f_console": "Console",
   "service.control_surface.f_operator": "Opérateur",
-  "service.control_surface.f_listen": "Monitoring (PFL)",
-  "service.control_surface.f_listen_first": "Le premier monitoring (défaut de l'interface)",
+  "service.control_surface.f_listen": "Monitoring du PFL (surcharge facultative)",
+  "service.control_surface.f_listen_first": "Celui de l'opérateur (à défaut, le premier)",
   "service.control_surface.f_order": "Ordre parmi les surfaces de l'opérateur",
   "service.control_surface.f_start_page": "Page de départ",
   "service.control_surface.order_help": "Les surfaces du même opérateur sur la même console sont rangées par ordre croissant : la première montre les tranches 1-8 de la page, la suivante 9-16. La page de départ est celle de la première.",
@@ -50,5 +50,11 @@
   "service.control_surface.err.bad_operator": "Opérateur invalide.",
   "service.control_surface.err.name_required": "Le nom est obligatoire.",
   "service.control_surface.err.not_found": "Surface introuvable.",
-  "service.control_surface.err.unknown": "Enregistrement refusé."
+  "service.control_surface.err.unknown": "Enregistrement refusé.",
+  "service.control_surface.f_layout": "Disposition des tranches",
+  "service.control_surface.f_layout_general": "Disposition générale",
+  "service.control_surface.layout_user": "de l'opérateur",
+  "service.control_surface.layout_missing": "introuvable, disposition générale suivie",
+  "service.control_surface.layer.strips": "Tranches",
+  "service.control_surface.layer.buses": "Bus"
 }

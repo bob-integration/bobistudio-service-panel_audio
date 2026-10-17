@@ -15,7 +15,7 @@
       "default": []
     }
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "order": 1,
   "description": "Surfaces de contrôle pour la console audio — pilote générique MCU / HUI et profils (surface 8 faders motorisés, extension 8 faders). Chaque surface est liée à une console et à un opérateur : ses droits, son monitoring.",
   "actions": [
@@ -24,8 +24,39 @@
       "label": "Surface : aller à la page",
       "availability": "system",
       "params": [
-        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
-        {"key": "page", "label": "Page (1 = tranches 1-8)", "type": "number", "default": "1"}
+        {
+          "key": "surface",
+          "label": "Surface",
+          "type": "select",
+          "options_hook": true
+        },
+        {
+          "key": "page",
+          "label": "Page (1 = tranches 1-8)",
+          "type": "number",
+          "default": "1"
+        },
+        {
+          "key": "layer",
+          "label": "Couche",
+          "type": "select",
+          "optional": true,
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "Celle affichée"
+            },
+            {
+              "value": "strips",
+              "label": "Tranches"
+            },
+            {
+              "value": "buses",
+              "label": "Bus"
+            }
+          ]
+        }
       ]
     },
     {
@@ -33,8 +64,47 @@
       "label": "Surface : page suivante / précédente",
       "availability": "system",
       "params": [
-        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
-        {"key": "delta", "label": "Pages (+1 suivante, -1 précédente)", "type": "number", "default": "1"}
+        {
+          "key": "surface",
+          "label": "Surface",
+          "type": "select",
+          "options_hook": true
+        },
+        {
+          "key": "delta",
+          "label": "Pages (+1 suivante, -1 précédente)",
+          "type": "number",
+          "default": "1"
+        }
+      ]
+    },
+    {
+      "id": "set_layer",
+      "label": "Surface : tranches ou bus sur les faders",
+      "availability": "system",
+      "params": [
+        {
+          "key": "surface",
+          "label": "Surface",
+          "type": "select",
+          "options_hook": true
+        },
+        {
+          "key": "layer",
+          "label": "Couche",
+          "type": "select",
+          "default": "strips",
+          "options": [
+            {
+              "value": "strips",
+              "label": "Tranches"
+            },
+            {
+              "value": "buses",
+              "label": "Bus"
+            }
+          ]
+        }
       ]
     },
     {
@@ -42,13 +112,39 @@
       "label": "Surface : mode des encodeurs",
       "availability": "system",
       "params": [
-        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
-        {"key": "mode", "label": "Mode", "type": "select", "default": "pan", "options": [
-          {"value": "pan", "label": "Pan"},
-          {"value": "trim", "label": "Trim"},
-          {"value": "send", "label": "Départs aux"}
-        ]},
-        {"key": "aux", "label": "Bus aux (mode Départs)", "type": "select", "options_hook": true, "optional": true}
+        {
+          "key": "surface",
+          "label": "Surface",
+          "type": "select",
+          "options_hook": true
+        },
+        {
+          "key": "mode",
+          "label": "Mode",
+          "type": "select",
+          "default": "pan",
+          "options": [
+            {
+              "value": "pan",
+              "label": "Pan"
+            },
+            {
+              "value": "trim",
+              "label": "Trim"
+            },
+            {
+              "value": "send",
+              "label": "Départs aux"
+            }
+          ]
+        },
+        {
+          "key": "aux",
+          "label": "Bus aux (mode Départs)",
+          "type": "select",
+          "options_hook": true,
+          "optional": true
+        }
       ]
     },
     {
@@ -56,28 +152,178 @@
       "label": "Surface : rattacher à un opérateur",
       "availability": "system",
       "params": [
-        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
-        {"key": "operator", "label": "Opérateur", "type": "select", "options_hook": true}
+        {
+          "key": "surface",
+          "label": "Surface",
+          "type": "select",
+          "options_hook": true
+        },
+        {
+          "key": "operator",
+          "label": "Opérateur",
+          "type": "select",
+          "options_hook": true
+        }
       ]
     }
   ],
   "states": [
-    {"id": "connected_count", "label": "Surfaces connectées", "type": "number"},
-    {"id": "s1_connected", "label": "Surface n° 1 : connectée", "type": "bool"},
-    {"id": "s1_page", "label": "Surface n° 1 : page courante", "type": "number"},
-    {"id": "s2_connected", "label": "Surface n° 2 : connectée", "type": "bool"},
-    {"id": "s2_page", "label": "Surface n° 2 : page courante", "type": "number"},
-    {"id": "s3_connected", "label": "Surface n° 3 : connectée", "type": "bool"},
-    {"id": "s3_page", "label": "Surface n° 3 : page courante", "type": "number"},
-    {"id": "s4_connected", "label": "Surface n° 4 : connectée", "type": "bool"},
-    {"id": "s4_page", "label": "Surface n° 4 : page courante", "type": "number"},
-    {"id": "s5_connected", "label": "Surface n° 5 : connectée", "type": "bool"},
-    {"id": "s5_page", "label": "Surface n° 5 : page courante", "type": "number"},
-    {"id": "s6_connected", "label": "Surface n° 6 : connectée", "type": "bool"},
-    {"id": "s6_page", "label": "Surface n° 6 : page courante", "type": "number"},
-    {"id": "s7_connected", "label": "Surface n° 7 : connectée", "type": "bool"},
-    {"id": "s7_page", "label": "Surface n° 7 : page courante", "type": "number"},
-    {"id": "s8_connected", "label": "Surface n° 8 : connectée", "type": "bool"},
-    {"id": "s8_page", "label": "Surface n° 8 : page courante", "type": "number"}
+    {
+      "id": "connected_count",
+      "label": "Surfaces connectées",
+      "type": "number"
+    },
+    {
+      "id": "s1_connected",
+      "label": "Surface n° 1 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s1_page",
+      "label": "Surface n° 1 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s1_layer",
+      "label": "Surface n° 1 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s2_connected",
+      "label": "Surface n° 2 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s2_page",
+      "label": "Surface n° 2 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s2_layer",
+      "label": "Surface n° 2 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s3_connected",
+      "label": "Surface n° 3 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s3_page",
+      "label": "Surface n° 3 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s3_layer",
+      "label": "Surface n° 3 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s4_connected",
+      "label": "Surface n° 4 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s4_page",
+      "label": "Surface n° 4 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s4_layer",
+      "label": "Surface n° 4 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s5_connected",
+      "label": "Surface n° 5 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s5_page",
+      "label": "Surface n° 5 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s5_layer",
+      "label": "Surface n° 5 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s6_connected",
+      "label": "Surface n° 6 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s6_page",
+      "label": "Surface n° 6 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s6_layer",
+      "label": "Surface n° 6 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s7_connected",
+      "label": "Surface n° 7 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s7_page",
+      "label": "Surface n° 7 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s7_layer",
+      "label": "Surface n° 7 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    },
+    {
+      "id": "s8_connected",
+      "label": "Surface n° 8 : connectée",
+      "type": "bool"
+    },
+    {
+      "id": "s8_page",
+      "label": "Surface n° 8 : page courante",
+      "type": "number"
+    },
+    {
+      "id": "s8_layer",
+      "label": "Surface n° 8 : couche (tranches / bus)",
+      "type": "enum",
+      "options": [
+        "strips",
+        "buses"
+      ]
+    }
   ]
 }

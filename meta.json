@@ -1,7 +1,13 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "published_at": "2026-10-17",
   "changes": {
+    "Nouveautés (0.1.1)": [
+      "Rafraîchissement sur `rev` de /doc?faders=1 (console 0.4.68) : tout changement accepté par la console (pan, trim, départs, PFL, structure) relit /doc?live=1, regroupé à une relecture par seconde au plus.",
+      "La surface suit une DISPOSITION de la console (ordre et pages) — la générale par défaut, une autre au choix dans les réglages. Une tranche que l'opérateur ne peut pas opérer garde sa place et reste inerte (écran vide, moteur garé, LED éteintes).",
+      "Bus sur les faders : couche « bus » (groupes, master, aux, matrices) par les boutons de vue « pistes audio » / « bus » ou « global » ; droits de l'opérateur appliqués.",
+      "Monitoring du PFL : surcharge de la surface, sinon celui de l'opérateur (lien côté serveur, contrat à venir), sinon le premier."
+    ],
     "Première version (0.1.0)": [
       "Surfaces de contrôle pour la console audio : plusieurs surfaces, chacune liée à une console (par son emplacement ou son instance) et à un opérateur, dont elle prend les droits (zones) et le monitoring (PFL un par un, comme l'interface).",
       "Pilote générique MCU : faders 14 bits sur la loi de fader de l'interface, toucher (pas de retour moteur sous la main), encodeurs Pan / Trim / Départs aux, écrans 2×56, LED, vu-mètres depuis le flux /meters de la console. Deux surfaces du même opérateur = pages consécutives.",
