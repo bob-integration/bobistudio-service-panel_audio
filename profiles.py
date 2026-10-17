@@ -22,15 +22,15 @@ PROFILES = {
         # Bouton global → mode d'encodeur. La convention n'a pas de bouton « trim » : on prend le
         # bouton d'affectation « piste », le plus proche par l'esprit. À revoir devant l'appareil.
         "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send"},
-        # Couche des faders (adapter.LAYERS) ; « global » bascule entre les deux.
-        "layer_buttons": {"view_tracks": "strips", "view_buses": "buses"},
+        # Raccourcis : première banque qui contient une tranche / un bus (adapter.first_bank_of).
+        "jump_buttons": {"view_tracks": "strip", "view_buses": "bus"},
     },
     # Extension : 8 tranches, ni master ni boutons globaux ; suit les pages de la principale.
     "extension_8": {
         "protocol": "mcu", "strips": 8, "master": False, "globals": False,
         "device": 0x15, "transport": "network", "default_port": 0,
         "mode_buttons": {},
-        "layer_buttons": {},
+        "jump_buttons": {},
     },
 }
 

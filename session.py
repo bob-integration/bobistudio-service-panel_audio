@@ -27,6 +27,7 @@ import time
 from . import adapter as ad
 from . import hui, mcu
 from . import profiles as pf
+from .sources import pick_arrangement
 from .transport import TransportError
 
 log = logging.getLogger(__name__)
@@ -50,10 +51,9 @@ ST_CONNECTED = "connected"
 
 
 class Groups:
-    """État PARTAGÉ des surfaces d'un même opérateur sur une même console : couche affichée (tranches
-    ou bus), décalage PAR COUCHE, mode d'encodeur, bus aux. Deux surfaces côte à côte forment une
-    surface élargie : la surface d'indice k montre les voies [décalage + 8k, décalage + 8k + 8) de la
-    couche affichée."""
+    """État PARTAGÉ d'un groupe de surfaces LIÉES (bancs consécutifs) : décalage, mode d'encodeur, bus
+    aux. La surface d'indice k du groupe montre les voies [décalage + 8k, décalage + 8k + 8). Une surface
+    INDÉPENDANTE forme un groupe à elle seule (cf. __init__.group_of)."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -61,40 +61,30 @@ class Groups:
 
     @staticmethod
     def _new(start_offset=0):
-        return {"layer": "strips", "offsets": {"strips": max(0, int(start_offset)), "buses": 0},
-                "mode": "pan", "aux": None, "rev": 0}
-
-    @staticmethod
-    def _view(st):
-        out = dict(st, offsets=dict(st["offsets"]))
-        out["offset"] = st["offsets"].get(st["layer"], 0)
-        return out
+        return {"offset": max(0, int(start_offset)), "mode": "pan", "aux": None, "rev": 0}
 
     def get(self, key, start_offset=0):
         with self.lock:
             st = self.g.get(key)
             if st is None:
                 st = self.g[key] = self._new(start_offset)
-            return self._view(st)
+            return dict(st)
 
     def update(self, key, offset=None, **kw):
         with self.lock:
             st = self.g.setdefault(key, self._new())
-            if kw.get("layer") not in (None,) + ad.LAYERS:
-                kw.pop("layer")
-            st.update({k: v for k, v in kw.items() if k in ("layer", "mode", "aux")})
+            st.update({k: v for k, v in kw.items() if k in ("mode", "aux")})
             if offset is not None:
-                st["offsets"][st["layer"]] = max(0, int(offset))
+                st["offset"] = max(0, int(offset))
             st["rev"] += 1
-            return self._view(st)
+            return dict(st)
 
     def shift(self, key, delta, limit):
         with self.lock:
             st = self.g.setdefault(key, self._new())
-            cur = st["offsets"].get(st["layer"], 0)
-            st["offsets"][st["layer"]] = max(0, min(max(0, int(limit) - 1), cur + int(delta)))
+            st["offset"] = max(0, min(max(0, int(limit) - 1), st["offset"] + int(delta)))
             st["rev"] += 1
-            return self._view(st)
+            return dict(st)
 
     def reset(self):
         with self.lock:
@@ -110,8 +100,10 @@ class Session:
         self.profile = pf.get(cfg.get("profile"))
         self.adapter = ad.Adapter(self.profile, now=world.now)
         self.adapter.listen_override = str(cfg.get("listen_bus") or "")
-        self.layout_id = str(cfg.get("layout") or "")
-        self.group_key = (cfg.get("operator_id"), cfg.get("console"))
+        # Répartition suivie : celle du PREMIER du groupe pour des surfaces liées (une surface élargie
+        # n'a qu'une répartition), la sienne pour une surface indépendante — calculée par __init__.
+        self.layout_id = str(cfg.get("_layout", cfg.get("layout")) or "")
+        self.group_key = tuple(cfg.get("_group") or (cfg.get("operator_id"), cfg.get("console")))
         n = self.adapter.n
         start = max(1, int(cfg.get("start_page") or 1))
         self.groups.get(self.group_key, start_offset=(start - 1) * n)
@@ -127,6 +119,8 @@ class Session:
         self.next_faders = self.next_meters = self.next_rights = 0.0
         self.meter_seq = None
         self.doc_dirty = False
+        self.layout_found = not self.layout_id
+        self.layout_warned = False
         self.last_doc_load = None
         self.doc_loads = 0
         self.rx, self.tx, self.writes = 0, 0, 0
@@ -151,8 +145,8 @@ class Session:
         g = self.groups.get(self.group_key)
         return {"id": self.cfg.get("id"), "state": self.state, "error": self.error,
                 "connected": self.state == ST_CONNECTED, "page": self.page(),
-                "mode": g["mode"], "aux": g["aux"], "layer": g["layer"], "strips": self.adapter.page_ids(),
-                "layout": self.layout_id, "layout_found": self.adapter.disposition is not None,
+                "mode": g["mode"], "aux": g["aux"], "strips": self.adapter.page_ids(),
+                "layout": self.layout_id, "layout_found": self.layout_found,
                 "read_only": not self.adapter.writable, "console_vmid": (self.console or {}).get("vmid"),
                 "listen_bus": self.adapter.listen, "rx": self.rx, "tx": self.tx, "writes": self.writes,
                 "since_s": round(self.world.now() - self.since, 1)}
@@ -282,25 +276,28 @@ class Session:
         """Droits, monitoring de l'opérateur et disposition : tout ce qui peut changer côté serveur
         sans que le document change. Relu à chaque document et toutes les RIGHTS_REFRESH_S."""
         self.next_rights = self.world.now() + RIGHTS_REFRESH_S
-        perms, mine, restricted = self.world.rights(self.user, self.console["vmid"])
+        perms = self.world.perms(self.user)
         self.client.perms = perms
         self.adapter.writable = "plugins.operate" in perms
-        self.adapter.set_operable(ad.operable_ids(self.adapter.doc, mine, restricted))
+        op = self.world.operator()
+        cid = self.cfg.get("id")
         try:
-            self.adapter.set_operator_listen(self.world.monitors().listen_for(self.console, self.user, self.adapter.doc))
+            mon = op.monitor(self.console, self.user) or {}
+            self.adapter.set_operator_listen(mon.get("current"))
         except Exception as e:
-            log.debug("ControlSurface[%s]: operator monitoring: %s", self.cfg.get("id"), e)
-        disp = None
-        if self.layout_id:
-            try:
-                disp = self.world.layouts().get(self.console, self.user, self.layout_id, self.adapter.doc)
-            except Exception as e:
-                log.debug("ControlSurface[%s]: layout: %s", self.cfg.get("id"), e)
-        if (disp or None) != self.adapter.disposition:
-            if self.layout_id and disp is None:
-                log.info("ControlSurface[%s]: layout %r unknown — following the general layout",
-                         self.cfg.get("id"), self.layout_id)
-            self.adapter.set_disposition(disp)
+            log.warning("ControlSurface[%s]: operator monitoring unreadable: %s", cid, e)
+        try:
+            whole = op.whole(self.console, self.user, self.adapter.n)
+            arr = pick_arrangement(op.arrangements(self.console, self.user), self.layout_id) if self.layout_id else None
+        except Exception as e:
+            log.warning("ControlSurface[%s]: arrangements unreadable: %s", cid, e)
+            return
+        if self.layout_id and arr is None and not self.layout_warned:
+            log.info("ControlSurface[%s]: arrangement %r not offered to the operator — following the whole console",
+                     cid, self.layout_id)
+        self.layout_warned = bool(self.layout_id and arr is None)
+        self.layout_found = arr is not None or not self.layout_id
+        self.adapter.set_arrangement(arr or whole, whole)
 
     def _load_doc(self, with_rev=True):
         # `rev` lu AVANT le document : une écriture qui tombe entre les deux changera `rev` à la passe
@@ -313,7 +310,7 @@ class Session:
         self.doc_dirty = False
         self.last_doc_load = self.world.now()
         self.doc_loads += 1
-        self.adapter.load_doc(doc, None)
+        self.adapter.load_doc(doc)
         self._refresh_rights()
         g = self.groups.get(self.group_key)
         self.adapter.set_mode(g["mode"], g["aux"])
@@ -331,8 +328,8 @@ class Session:
             self.groups.shift(self.group_key, c[1], self.adapter.slot_count())
         elif c[0] == "mode":
             self.groups.update(self.group_key, mode=c[1], aux=c[2])
-        elif c[0] == "layer":
-            self.groups.update(self.group_key, layer=c[1])
+        elif c[0] == "goto":
+            self.groups.update(self.group_key, offset=c[1])
 
     def _sync_group(self):
         g = self.groups.get(self.group_key)
@@ -340,8 +337,8 @@ class Session:
             return
         self.group_rev = g["rev"]
         off = g["offset"] + self.index * self.adapter.n
-        if (g["layer"], off) != (self.adapter.layer, self.adapter.offset):
-            self.adapter.set_view(g["layer"], off)
+        if off != self.adapter.offset:
+            self.adapter.set_offset(off)
             self.meter_seq = None
         if g["mode"] != self.adapter.mode or g["aux"] != self.adapter.aux_bus:
             try:
@@ -408,14 +405,10 @@ class RealWorld:
         from .meters import ConsoleMetersSource
         return ConsoleMetersSource(client)
 
-    def rights(self, user, vmid):
-        from .console_client import operator_rights
-        return operator_rights(user, vmid)
+    def perms(self, user):
+        from app import auth
+        return set(auth.ROLES.get((user or {}).get("role"), set()))
 
-    def monitors(self):
-        from .sources import NullMonitorSource      # À FAIRE : contrat de la session Audio
-        return NullMonitorSource()
-
-    def layouts(self):
-        from .sources import NullDispositionSource  # À FAIRE : contrat de la session Audio
-        return NullDispositionSource()
+    def operator(self):
+        from .sources import ConsoleOperatorSource
+        return ConsoleOperatorSource()

@@ -11,8 +11,22 @@ Une surface est liée à UNE console (par sa référence d'emplacement ou d'inst
 cf. « Identité d'un conteneur » du CLAUDE.md) et à UN opérateur : elle agit avec SES droits (zones de
 la console) et son PFL va dans SON monitoring. Plusieurs surfaces du même opérateur sur la même
 console forment une surface élargie : pages consécutives (1-8, 9-16), mode d'encodeur commun.
-Les faders portent deux COUCHES : les tranches, dans l'ordre et les pages d'une DISPOSITION de la
-console (la générale par défaut), et les bus (cf. adapter.py).
+La surface suit une RÉPARTITION de la console (pages mêlant tranches, bus et VCA, résolues par
+app/console_operator.py), la disposition générale par défaut.
+
+ENCHAÎNEMENT DES SURFACES D'UN MÊME OPÉRATEUR (décision de l'exploitant, docs/chantiers/
+CONSOLE_MEMOIRES.md : « liées (bancs consécutifs) ou indépendantes, au choix par surface ») :
+  - LIÉE (défaut) : la surface rejoint les autres surfaces liées du même opérateur sur la même console ;
+    rangées par ordre, elles montrent des banques consécutives (1-8, 9-16…), partagent page et mode
+    d'encodeur, et suivent UNE répartition — celle de la première du groupe (une surface élargie n'en a
+    qu'une ; le réglage des suivantes est ignoré, et l'onglet le dit) ;
+  - INDÉPENDANTE : la surface a sa page, son mode et sa répartition à elle.
+
+« Celle de ma surface » à l'écran : le service publie `console_surface_arrangement:<scope>` =
+{"<id opérateur>": "<id de répartition>"} (lu par console_operator.screen_for). RÈGLE quand un opérateur a
+plusieurs surfaces sur une console avec des répartitions différentes : on publie celle de sa PREMIÈRE
+surface activée (ordre croissant) — la surface principale, celle qu'il a devant lui. Disposition générale
+= pas d'entrée (l'écran propose alors « toute la console »).
 
 Un fil par surface (session.py) ; la logique est dans adapter.py (sans E/S), le protocole dans mcu.py
 (sans E/S), le transport dans transport.py (INTERFACE seule : le transport réel est à mesurer sur
@@ -94,6 +108,8 @@ def normalize_surface(data, base=None):
         s["listen_bus"] = str(d.get("listen_bus") or "").strip()      # SURCHARGE facultative du monitoring
     if "layout" in d or not base:
         s["layout"] = str(d.get("layout") or "").strip()[:64]           # "" = disposition générale
+    if "linked" in d or not base:
+        s["linked"] = bool(d.get("linked", True))                       # liée à ses voisines (bancs consécutifs)
     if "enabled" in d or not base:
         s["enabled"] = bool(d.get("enabled", True))
     if not s.get("name"):
@@ -102,17 +118,74 @@ def normalize_surface(data, base=None):
     return s
 
 
-def group_index(surfaces, sid):
-    """Rang de la surface `sid` parmi les surfaces ACTIVÉES du même opérateur sur la même console
-    (ordre croissant, puis nom) : 0 = tranches 1-8 de la page, 1 = 9-16, etc."""
-    me = next((s for s in surfaces if s.get("id") == sid), None)
+def _mates(surfaces, me):
+    """Surfaces LIÉES activées du même opérateur sur la même console, rangées (ordre, nom, id)."""
+    m = [x for x in surfaces if x.get("enabled") and x.get("linked", True)
+         and x.get("operator_id") == me.get("operator_id") and x.get("console") == me.get("console")]
+    m.sort(key=lambda x: (int(x.get("order") or 0), str(x.get("name") or ""), str(x.get("id"))))
+    return m
+
+
+def group_of(surfaces, sid):
+    """(clé de groupe, rang, répartition suivie) de la surface `sid`.
+    Liée : groupe (opérateur, console), rang parmi les liées, répartition de la PREMIÈRE du groupe.
+    Indépendante : un groupe à elle seule, rang 0, sa propre répartition."""
+    me = next((x for x in surfaces if x.get("id") == sid), None)
     if not me:
-        return 0
-    mates = [s for s in surfaces if s.get("enabled") and s.get("operator_id") == me.get("operator_id")
-             and s.get("console") == me.get("console")]
-    mates.sort(key=lambda s: (int(s.get("order") or 0), str(s.get("name") or ""), str(s.get("id"))))
-    ids = [s["id"] for s in mates]
-    return ids.index(sid) if sid in ids else 0
+        return (None, None, sid), 0, ""
+    if not me.get("linked", True):
+        return (me.get("operator_id"), me.get("console"), sid), 0, me.get("layout") or ""
+    mates = _mates(surfaces, me)
+    ids = [x["id"] for x in mates]
+    lead = mates[0] if mates else me
+    return (me.get("operator_id"), me.get("console")), (ids.index(sid) if sid in ids else 0), lead.get("layout") or ""
+
+
+def group_index(surfaces, sid):
+    """Rang de la surface `sid` dans son groupe : 0 = tranches 1-8 de la page, 1 = 9-16, etc."""
+    return group_of(surfaces, sid)[1]
+
+
+def surface_arrangements(surfaces):
+    """Ce qu'on publie pour l'écran « celle de ma surface » : {console ref: {"<uid>": répartition}}.
+    Règle : la répartition SUIVIE par la PREMIÈRE surface activée de l'opérateur sur cette console."""
+    out = {}
+    first = {}
+    for x in sorted((x for x in surfaces if x.get("enabled") and x.get("console") and x.get("operator_id") is not None),
+                    key=lambda x: (int(x.get("order") or 0), str(x.get("name") or ""), str(x.get("id")))):
+        first.setdefault((x["console"], x["operator_id"]), x)
+    for (ref, uid), x in first.items():
+        lay = group_of(surfaces, x["id"])[2]
+        out.setdefault(ref, {})
+        if lay:
+            out[ref][str(uid)] = lay
+    return out
+
+
+SETTING_PUBLISHED = "control_surface_published_scopes"
+
+
+def publish_surface_arrangements(surfaces=None):
+    """Écrit `console_surface_arrangement:<scope>` pour chaque console des surfaces ; vide les scopes
+    publiés auparavant qui ne servent plus (surface supprimée, console changée). Le service est seul à
+    écrire cette clé : elle est réécrite entière, jamais fusionnée."""
+    from app.database import db_get_setting, db_set_setting
+    from app import plugin_zones
+    from app.console_operator import SURFACE_PREFIX
+    from .console_client import resolve_console
+    surfaces = _surfaces() if surfaces is None else surfaces
+    now = {}
+    for ref, by_user in surface_arrangements(surfaces).items():
+        c = resolve_console(ref)
+        if c:
+            now[plugin_zones.scope_of(c["vmid"])] = by_user
+    before = set(db_get_setting(SETTING_PUBLISHED, []) or [])
+    for scope in before - set(now):
+        db_set_setting(SURFACE_PREFIX + scope, {})
+    for scope, by_user in now.items():
+        db_set_setting(SURFACE_PREFIX + scope, by_user)
+    db_set_setting(SETTING_PUBLISHED, sorted(now))
+    return now
 
 
 def _surfaces():
@@ -170,7 +243,8 @@ def reload_sessions():
     for s in surfaces:
         if not s.get("enabled"):
             continue
-        sess = Session(s, WORLD, _groups, group_index(surfaces, s["id"]))
+        key, index, layout = group_of(surfaces, s["id"])
+        sess = Session(dict(s, _group=list(key), _layout=layout), WORLD, _groups, index)
         started.append(sess)
     with _lock:
         for sess in started:
@@ -188,7 +262,7 @@ def status_all():
     for i, s in enumerate(surfaces):
         row = dict(s)
         row["slot"] = i + 1
-        row["index"] = group_index(surfaces, s["id"])
+        key, row["index"], row["effective_layout"] = group_of(surfaces, s["id"])
         sess = live.get(s["id"])
         row["live"] = sess.status() if sess else {"state": "stopped", "connected": False}
         out.append(row)
@@ -212,17 +286,11 @@ def _session_of(surface_id):
     return sess
 
 
-def set_page(surface_id, page, layer=None):
-    """Met la surface `surface_id` sur la page `page` (1-based) de la couche `layer` (None = celle
-    affichée) — ses voisines suivent."""
-    from .adapter import LAYERS
+def set_page(surface_id, page):
+    """Met la surface `surface_id` sur la page `page` (1-based) — ses voisines liées suivent."""
     sess = _session_of(surface_id)
-    if layer and layer not in LAYERS:
-        raise RuntimeError("couche inconnue : %s" % layer)
     n = sess.adapter.n
     off = (max(1, int(page)) - 1 - sess.index) * n
-    if layer:
-        _groups.update(sess.group_key, layer=layer)
     _groups.update(sess.group_key, offset=max(0, off))
     return sess.page()
 
@@ -231,15 +299,6 @@ def step_page(surface_id, delta):
     sess = _session_of(surface_id)
     _groups.shift(sess.group_key, int(delta) * sess.adapter.n, sess.adapter.slot_count())
     return sess.page()
-
-
-def set_layer(surface_id, layer):
-    from .adapter import LAYERS
-    if layer not in LAYERS:
-        raise RuntimeError("couche inconnue : %s" % layer)
-    sess = _session_of(surface_id)
-    _groups.update(sess.group_key, layer=layer)
-    return True
 
 
 def set_encoder_mode(surface_id, mode, aux=None):
@@ -259,6 +318,7 @@ def attach_operator(surface_id, operator_id):
         raise RuntimeError("surface inconnue : %s" % surface_id)
     s.update(normalize_surface({"operator_id": operator_id}, s))
     _save(surfaces)
+    _publish()
     reload_sessions()
     return True
 
@@ -285,9 +345,7 @@ def run_action(action_id, params, ctx):
     if not sid:
         raise RuntimeError("surface à choisir")
     if action_id == "set_page":
-        return set_page(sid, _int(p.get("page"), 1) or 1, str(p.get("layer") or "") or None)
-    if action_id == "set_layer":
-        return set_layer(sid, str(p.get("layer") or "strips"))
+        return set_page(sid, _int(p.get("page"), 1) or 1)
     if action_id == "step_page":
         return step_page(sid, _int(p.get("delta"), 1) or 0)
     if action_id == "set_encoder_mode":
@@ -311,19 +369,45 @@ def read_state(state_id, ctx):
             return bool(live.get("connected"))
         if what == "page":
             return live.get("page")
-        if what == "layer":
-            return live.get("layer")
     return None
 
 
 # ─── Listes pour l'interface ──────────────────────────────────────────────────────────────────
+
+def _publish():
+    try:
+        publish_surface_arrangements()
+    except Exception as e:
+        log.warning("ControlSurface: surface arrangements not published: %s", e)
+
+
+def arrangements_choice(console_ref, operator_id):
+    """Ce que propose le sélecteur « Disposition » : la disposition générale en tête, puis les
+    répartitions offertes à l'opérateur (partagées, puis les siennes)."""
+    from .console_client import resolve_console
+    out = [{"id": "", "name": None, "origin": "console"}]
+    c = resolve_console(console_ref)
+    if not c:
+        return out
+    try:
+        uid = int(operator_id) if operator_id not in (None, "") else None
+    except (TypeError, ValueError):
+        uid = None
+    try:
+        arrs = WORLD.operator().arrangements(c, {"id": uid} if uid is not None else None)
+    except Exception as e:
+        log.warning("ControlSurface: arrangements of console #%s unreadable: %s", c["vmid"], e)
+        arrs = []
+    return out + [{"id": a.get("id"), "name": a.get("name"), "origin": a.get("origin"), "for_user": a.get("for_user"),
+                   "page_size": a.get("page_size")} for a in arrs if isinstance(a, dict) and a.get("id")]
+
 
 def _user_label(u):
     return " ".join(x for x in (u.get("prenom"), u.get("nom")) if x) or u.get("username") or str(u.get("id"))
 
 
 def consoles():
-    """Consoles adressables : [{ref, label, vmid, listens, aux, layouts}]. Référence =
+    """Consoles adressables : [{ref, label, vmid, listens, aux}]. Référence =
     l'emplacement s'il y en a un (survit au remplacement), sinon l'instance. Lu dans le document
     PERSISTÉ : aucun appel réseau pour remplir un formulaire."""
     import json
@@ -343,12 +427,8 @@ def consoles():
         doc = plugin_zones.load_doc(c["vmid"], "console")
         buses = [b for b in doc.get("buses") or [] if isinstance(b, dict) and b.get("id")]
         pick = lambda k: [{"id": b["id"], "label": b.get("label") or b["id"]} for b in buses if b.get("kind") == k]
-        try:
-            layouts = WORLD.layouts().list_for(c, None) or []
-        except Exception:
-            layouts = []
         out.append({"ref": ref, "label": (role or {}).get("label") or c.get("hostname") or str(c["vmid"]),
-                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux"), "layouts": layouts})
+                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux")})
     return sorted(out, key=lambda x: str(x["label"]).lower())
 
 
@@ -377,6 +457,11 @@ def register_routes(bp):
             "users": [{"id": u["id"], "label": _user_label(u)} for u in db_list_users() or []],
         })
 
+    @bp.route("/api/control_surface/arrangements", methods=["GET"])
+    @require_perm("settings.edit")
+    def control_surface_arrangements():
+        return jsonify({"arrangements": arrangements_choice(request.args.get("console"), request.args.get("operator"))})
+
     @bp.route("/api/control_surface/enabled", methods=["POST"])
     @require_perm("settings.edit")
     def control_surface_enabled():
@@ -399,6 +484,7 @@ def register_routes(bp):
             return _err(e)
         surfaces.append(s)
         _save(surfaces)
+        _publish()
         reload_sessions()
         return jsonify(s), 201
 
@@ -414,6 +500,7 @@ def register_routes(bp):
         except ConfigError as e:
             return _err(e)
         _save(surfaces)
+        _publish()
         reload_sessions()
         return jsonify(s)
 
@@ -421,5 +508,6 @@ def register_routes(bp):
     @require_perm("settings.edit")
     def control_surface_delete(sid):
         _save([x for x in _surfaces() if x.get("id") != sid])
+        _publish()
         reload_sessions()
         return jsonify({"ok": True})

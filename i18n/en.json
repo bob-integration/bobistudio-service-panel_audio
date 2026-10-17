@@ -1,7 +1,7 @@
 {
   "service.control_surface.label": "Control surfaces",
   "service.control_surface.title": "Audio console control surfaces",
-  "service.control_surface.intro": "A surface is bound to ONE console and ONE operator: it acts with their rights (console zones) and its PFL goes to their monitoring. It follows a console layout (strip order and pages); a strip the operator may not operate keeps its place, inert. The “tracks” / “buses” view buttons (or “global”) switch the faders to the buses. Two surfaces of the same operator on the same console follow each other: 1-8, then 9-16.",
+  "service.control_surface.intro": "A surface is bound to ONE console and ONE operator: it acts with their rights (console zones) and its PFL goes to their monitoring. It follows a console arrangement (pages mixing strips, buses and VCAs), the general layout by default; what the operator may not operate keeps its place, inert. The “tracks” / “buses” view buttons jump to the first bank of strips / buses.",
   "service.control_surface.enabled": "Service enabled",
   "service.control_surface.standby": "Standby controller: surfaces are only driven by the active controller.",
   "service.control_surface.transport_note": "First version without hardware: the network link to the surface will be written after measuring the real device. Until then, an enabled surface shows “Transport unavailable”.",
@@ -18,7 +18,7 @@
   "service.control_surface.none": "— none —",
   "service.control_surface.disabled": "Disabled",
   "service.control_surface.read_only": "Read only: the operator may not operate plugins",
-  "service.control_surface.page": "Layer, page · encoders",
+  "service.control_surface.page": "Page · encoders",
   "service.control_surface.f_state": "State",
   "service.control_surface.f_name": "Name",
   "service.control_surface.f_profile": "Profile",
@@ -51,10 +51,14 @@
   "service.control_surface.err.name_required": "A name is required.",
   "service.control_surface.err.not_found": "Surface not found.",
   "service.control_surface.err.unknown": "Save refused.",
-  "service.control_surface.f_layout": "Strip layout",
-  "service.control_surface.f_layout_general": "General layout",
-  "service.control_surface.layout_user": "operator's",
-  "service.control_surface.layout_missing": "not found, following the general layout",
-  "service.control_surface.layer.strips": "Strips",
-  "service.control_surface.layer.buses": "Buses"
+  "service.control_surface.f_layout": "Arrangement followed",
+  "service.control_surface.f_layout_general": "General layout (whole console)",
+  "service.control_surface.layout_missing": "not offered to the operator, following the general layout",
+  "service.control_surface.layout_from_first": "the first linked surface's",
+  "service.control_surface.origin.shared": "shared",
+  "service.control_surface.origin.mine": "operator's",
+  "service.control_surface.f_linked": "Linked to its neighbours",
+  "service.control_surface.linked": "Linked (consecutive banks)",
+  "service.control_surface.independent": "Independent",
+  "service.control_surface.linked_help": "Linked: the surface extends the other linked surfaces of the same operator on the same console (consecutive banks, same page, same encoder mode, the first one's arrangement). Independent: its own page, mode and arrangement."
 }

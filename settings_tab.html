@@ -43,7 +43,7 @@
             <div class="field"><label for="cs_f_console">{{ _('service.control_surface.f_console') }}</label>
                 <select id="cs_f_console" onchange="csFillListens()"></select></div>
             <div class="field"><label for="cs_f_operator">{{ _('service.control_surface.f_operator') }}</label>
-                <select id="cs_f_operator"></select></div>
+                <select id="cs_f_operator" onchange="csFillLayouts()"></select></div>
             <div class="field"><label for="cs_f_listen">{{ _('service.control_surface.f_listen') }}</label>
                 <select id="cs_f_listen"></select></div>
             <div class="field"><label for="cs_f_layout">{{ _('service.control_surface.f_layout') }}</label>
@@ -54,6 +54,9 @@
                 <input type="number" id="cs_f_start" min="1" inputmode="numeric"></div>
         </div>
         <p class="meta">{{ _('service.control_surface.order_help') }}</p>
+        <label class="cs-check"><input type="checkbox" id="cs_f_linked">
+            <span>{{ _('service.control_surface.f_linked') }}</span></label>
+        <p class="meta">{{ _('service.control_surface.linked_help') }}</p>
         <label class="cs-check"><input type="checkbox" id="cs_f_enabled">
             <span>{{ _('service.control_surface.f_enabled') }}</span></label>
         <div class="cs-actions">
@@ -97,8 +100,12 @@
         + line(T('f_profile'), T('profile.' + s.profile))
         + line(T('f_console'), consoleLabel(s.console))
         + line(T('f_operator'), userLabel(s.operator_id))
-        + line(T('page'), T('layer.' + (lv.layer || 'strips')) + ' ' + (lv.page != null ? lv.page : (s.start_page || 1)) + ' · ' + T('mode.' + (lv.mode || 'pan')))
-        + line(T('f_layout'), s.layout ? (s.layout + (lv.state === 'connected' && !lv.layout_found ? ' — ' + T('layout_missing') : '')) : T('f_layout_general'), lv.state === 'connected' && s.layout && !lv.layout_found ? 'cs-bad' : '')
+        + line(T('page'), (lv.page != null ? lv.page : (s.start_page || 1)) + ' · ' + T('mode.' + (lv.mode || 'pan')))
+        + line(T('f_layout'), (s.effective_layout || T('f_layout_general'))
+          + (s.linked !== false && (s.effective_layout || '') !== (s.layout || '') ? ' · ' + T('layout_from_first') : '')
+          + (lv.state === 'connected' && !lv.layout_found ? ' — ' + T('layout_missing') : ''),
+          lv.state === 'connected' && !lv.layout_found ? 'cs-bad' : '')
+        + line(T('f_linked'), s.linked === false ? T('independent') : T('linked'))
         + (lv.read_only && st === 'connected' ? line('', T('read_only'), 'cs-bad') : '')
         + (s.enabled ? '' : line('', T('disabled'), 'meta'))
         + '<div class="cs-actions">'
@@ -134,10 +141,23 @@
     const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value);
     fillSelect($('cs_f_listen'), [{ value: '', label: T('f_listen_first') }].concat(((c && c.listens) || []).map((b) => ({ value: b.id, label: b.label }))),
       EDIT ? EDIT.listen_bus : '');
-    const lays = ((c && c.layouts) || []).map((l) => ({ value: l.id, label: l.name + (l.scope === 'user' ? ' · ' + T('layout_user') : '') }));
+    window.csFillLayouts();
+  };
+  // Sélecteur « Disposition » : la disposition générale en tête, puis les répartitions OFFERTES À
+  // L'OPÉRATEUR choisi (partagées, puis les siennes) — d'où la relecture quand l'opérateur change.
+  let layoutsReq = 0;
+  window.csFillLayouts = async function () {
+    const ref = $('cs_f_console').value, op = $('cs_f_operator').value, mine = ++layoutsReq;
     const cur = EDIT && EDIT.layout;
-    if (cur && !lays.some((l) => l.value === cur)) lays.push({ value: cur, label: cur + ' — ' + T('layout_missing') });
-    fillSelect($('cs_f_layout'), [{ value: '', label: T('f_layout_general') }].concat(lays), cur || '');
+    let arrs = [{ id: '', name: null, origin: 'console' }];
+    if (ref) {
+      try { arrs = (await getJSON('/api/control_surface/arrangements?console=' + encodeURIComponent(ref) + '&operator=' + encodeURIComponent(op))).arrangements || arrs; }
+      catch (e) { /* the general layout stays offered */ }
+    }
+    if (mine !== layoutsReq) return;                       // a newer choice already asked
+    const items = arrs.map((a) => ({ value: a.id || '', label: a.id ? (a.name || a.id) + ' · ' + T('origin.' + (a.origin || 'mine')) : T('f_layout_general') }));
+    if (cur && !items.some((l) => l.value === cur)) items.push({ value: cur, label: cur + ' — ' + T('layout_missing') });
+    fillSelect($('cs_f_layout'), items, cur || '');
   };
   window.csEdit = async function (id) {
     await loadOptions();
@@ -149,6 +169,7 @@
     $('cs_f_order').value = EDIT.order == null ? 1 : EDIT.order;
     $('cs_f_start').value = EDIT.start_page || 1;
     $('cs_f_enabled').checked = EDIT.enabled !== false;
+    $('cs_f_linked').checked = EDIT.linked !== false;
     fillSelect($('cs_f_profile'), (OPTS.profiles || []).map((p) => ({ value: p.id, label: T('profile.' + p.id) })), EDIT.profile);
     fillSelect($('cs_f_console'), [{ value: '', label: T('none') }].concat((OPTS.consoles || []).map((c) => ({ value: c.ref, label: c.label }))), EDIT.console || '');
     fillSelect($('cs_f_operator'), [{ value: '', label: T('none') }].concat((OPTS.users || []).map((u) => ({ value: String(u.id), label: u.label }))), EDIT.operator_id == null ? '' : EDIT.operator_id);
@@ -164,7 +185,7 @@
       profile: $('cs_f_profile').value, console: $('cs_f_console').value,
       operator_id: $('cs_f_operator').value === '' ? null : Number($('cs_f_operator').value),
       listen_bus: $('cs_f_listen').value, layout: $('cs_f_layout').value, order: Number($('cs_f_order').value || 0),
-      start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked,
+      start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked, linked: $('cs_f_linked').checked,
     };
     const r = EDIT && EDIT.id ? await send('PUT', '/api/control_surface/surfaces/' + encodeURIComponent(EDIT.id), body)
       : await send('POST', '/api/control_surface/surfaces', body);

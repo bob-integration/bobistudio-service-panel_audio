@@ -51,16 +51,6 @@ def resolve_console(ref):
     return c if dc.get("type") == CONSOLE_TYPE else None
 
 
-def operator_rights(user, vmid):
-    """(permissions, zones attribuées, restreint) de l'opérateur sur cette console."""
-    from app import auth, plugin_zones
-    perms = set(auth.ROLES.get((user or {}).get("role"), set()))
-    if not user:
-        return perms, set(), True
-    mine = plugin_zones.granted_zones(plugin_zones.scope_of(vmid), user["id"])
-    return perms, mine, bool(mine)
-
-
 class ConsoleClient:
     def __init__(self, container, user):
         from app import plugins

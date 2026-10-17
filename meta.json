@@ -1,7 +1,14 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "published_at": "2026-10-17",
   "changes": {
+    "Nouveautés (0.1.2)": [
+      "Répartitions et monitoring lus dans l'orchestrateur (app/console_operator.py) : la surface suit la répartition choisie (pages mêlant tranches, bus et VCA, taille de page, master), la disposition générale par défaut ; le PFL va dans le monitoring courant de l'opérateur, sauf surcharge de la surface.",
+      "VCA sur un fader : niveau et mute du VCA (vcas.<id>.level_db / .mute), ni PFL ni encodeur.",
+      "Surfaces liées (bancs consécutifs, une répartition : celle de la première) ou indépendantes, au choix par surface.",
+      "« Celle de ma surface » à l'écran : la répartition de la première surface de l'opérateur est publiée pour la console.",
+      "Couche « bus » retirée (les répartitions placent les bus) ; les boutons de vue deviennent des raccourcis vers la première banque de tranches / de bus."
+    ],
     "Nouveautés (0.1.1)": [
       "Rafraîchissement sur `rev` de /doc?faders=1 (console 0.4.68) : tout changement accepté par la console (pan, trim, départs, PFL, structure) relit /doc?live=1, regroupé à une relecture par seconde au plus.",
       "La surface suit une DISPOSITION de la console (ordre et pages) — la générale par défaut, une autre au choix dans les réglages. Une tranche que l'opérateur ne peut pas opérer garde sa place et reste inerte (écran vide, moteur garé, LED éteintes).",

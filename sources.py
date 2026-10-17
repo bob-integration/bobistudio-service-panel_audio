@@ -3,77 +3,79 @@
 # Auteur : Cyril Mazouer, pour le compte de BOBI SAS
 # Distribué sous licence GNU GPL v3 (ou ultérieure) ; voir le fichier LICENSE.
 
-"""Sources ABSTRAITES dont le contrat n'est pas encore posé côté console (2026-10-17).
+"""Ce que la surface demande à l'ORCHESTRATEUR sur l'opérateur : son monitoring, ses répartitions.
 
-Décisions de l'exploitant (2026-10-17), contrats à venir de la session Audio :
-  - MONITORING DE L'OPÉRATEUR : un lien opérateur → monitoring tenu CÔTÉ SERVEUR, que la surface
-    suit d'elle-même. Tant qu'il n'existe pas, `NullMonitorSource` ne sait rien et la résolution
-    (adapter.resolve_listen) retombe sur la surcharge de la surface, puis sur le premier monitoring ;
-  - DISPOSITIONS : l'ordre et les pages des tranches, comme les « Dispositions » de l'interface
-    (générales, ou propres à un opérateur). `NullDispositionSource` n'en connaît aucune : la surface
-    suit la disposition générale (toutes les tranches dans l'ordre du document).
+Contrat de la session Audio (app/console_operator.py, 2026-10-17 — fonctions Python appelables sans
+contexte de requête ; doc, scope, get et granted injectables pour les tests) :
 
-À FAIRE quand les contrats arrivent : une sous-classe par source, inscrite dans RealWorld
-(session.py) — rien d'autre ne change, l'adaptateur ne connaît que les formes ci-dessous.
+  monitor_for(vmid, user_id)         → {assigned, default, current, choice, listens:[{id, label}]}
+  arrangements_for(vmid, user_id)    → [répartition résolue, …] (partagées offertes, puis les siennes)
+  whole_console_for(vmid, user_id, page_size=8) → la DISPOSITION GÉNÉRALE (toute la console), même forme
+  screen_for(vmid, user_id)          → {mode, arrangement, surface}
 
-Formes :
-  monitor  : listen_for(console, user, doc) → id d'un bus d'écoute, ou None
-  layouts  : list_for(console, user) → [{id, name, scope: "global"|"user"}]
-             get(console, user, layout_id, doc) → {id, pages: [[id de tranche, …], …]} ou None
-`console` = le conteneur (dict), `user` = l'opérateur (dict), `doc` = le document vivant.
+Répartition résolue : {id, name, origin, for_user, page_size, rows_layout,
+                       master: {kind, id, label, operable, monitor} | None,
+                       pages: [{name, part, rest, items: [{kind, id, label, operable}]}]}
+
+La surface prend `current` pour son PFL (sa surcharge éventuelle reste prioritaire, cf.
+adapter.resolve_listen), et suit la répartition choisie dans ses réglages, sinon la disposition générale.
 """
 
 
-class MonitorSource:
-    def listen_for(self, console, user, doc):
+class OperatorSource:
+    """Contrat lu par la session. `console` = le conteneur (dict), `user` = l'opérateur (dict)."""
+
+    def monitor(self, console, user):
+        raise NotImplementedError
+
+    def arrangements(self, console, user):
+        raise NotImplementedError
+
+    def whole(self, console, user, page_size):
         raise NotImplementedError
 
 
-class NullMonitorSource(MonitorSource):
-    def listen_for(self, console, user, doc):
+class ConsoleOperatorSource(OperatorSource):
+    """Les fonctions de app/console_operator.py. `doc`, `scope`, `get`, `granted` sont passés tels quels
+    (None = la base et le document persisté — le cas réel) : les tests injectent les leurs et
+    exercent ainsi le VRAI code de résolution, pas une copie."""
+
+    def __init__(self, doc=None, scope=None, get=None, granted=None):
+        self.kw = {"doc": doc, "scope": scope, "get": get}
+        self.granted = granted
+
+    def monitor(self, console, user):
+        from app import console_operator as co
+        return co.monitor_for(console["vmid"], (user or {}).get("id"), **self.kw)
+
+    def arrangements(self, console, user):
+        from app import console_operator as co
+        return co.arrangements_for(console["vmid"], (user or {}).get("id"), granted=self.granted, **self.kw)
+
+    def whole(self, console, user, page_size):
+        from app import console_operator as co
+        return co.whole_console_for(console["vmid"], (user or {}).get("id"), int(page_size),
+                                    granted=self.granted, **self.kw)
+
+
+class FakeOperatorSource(OperatorSource):
+    """Faux : renvoie ce qu'on lui donne (formes du contrat)."""
+
+    def __init__(self, monitor=None, arrangements=None, whole=None):
+        self.mon, self.arrs, self.wh = monitor, list(arrangements or []), whole
+
+    def monitor(self, console, user):
+        return self.mon
+
+    def arrangements(self, console, user):
+        return list(self.arrs)
+
+    def whole(self, console, user, page_size):
+        return self.wh
+
+
+def pick_arrangement(arrangements, arrangement_id):
+    """La répartition `arrangement_id` parmi celles offertes à l'opérateur, ou None."""
+    if not arrangement_id:
         return None
-
-
-class FakeMonitorSource(MonitorSource):
-    """Faux : {user id: id du bus d'écoute}."""
-
-    def __init__(self, by_user=None):
-        self.by_user = dict(by_user or {})
-
-    def listen_for(self, console, user, doc):
-        return self.by_user.get((user or {}).get("id"))
-
-
-class DispositionSource:
-    def list_for(self, console, user):
-        raise NotImplementedError
-
-    def get(self, console, user, layout_id, doc):
-        raise NotImplementedError
-
-
-class NullDispositionSource(DispositionSource):
-    def list_for(self, console, user):
-        return []
-
-    def get(self, console, user, layout_id, doc):
-        return None
-
-
-class FakeDispositionSource(DispositionSource):
-    """Faux : {layout_id: {id, name, scope, pages, user_id?}} ; une disposition d'opérateur
-    (`user_id`) n'est rendue qu'à cet opérateur."""
-
-    def __init__(self, layouts=None):
-        self.layouts = dict(layouts or {})
-
-    def _visible(self, lay, user):
-        return lay.get("user_id") in (None, (user or {}).get("id"))
-
-    def list_for(self, console, user):
-        return [{"id": k, "name": v.get("name") or k, "scope": "user" if v.get("user_id") else "global"}
-                for k, v in self.layouts.items() if self._visible(v, user)]
-
-    def get(self, console, user, layout_id, doc):
-        lay = self.layouts.get(layout_id)
-        return dict(lay, id=layout_id) if lay and self._visible(lay, user) else None
+    return next((a for a in arrangements or [] if isinstance(a, dict) and a.get("id") == arrangement_id), None)

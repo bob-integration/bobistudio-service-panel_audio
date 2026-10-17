@@ -78,9 +78,9 @@ NOTE_CHANNEL_LEFT = 0x30
 NOTE_CHANNEL_RIGHT = 0x31
 NOTE_FLIP = 0x32
 NOTE_GLOBAL = 0x33
-# Boutons de « vue » de la convention (rangée des types de pistes) : on en prend deux pour choisir la
-# COUCHE des faders — pistes audio → tranches, bus → bus. Numéros de la documentation publique,
-# à confirmer à la capture.
+# Boutons de « vue » de la convention (rangée des types de pistes) : deux servent de RACCOURCIS —
+# pistes audio → première banque de tranches, bus → première banque de bus. Numéros de la
+# documentation publique, à confirmer à la capture.
 NOTE_VIEW_AUDIO_TRACKS = 0x40
 NOTE_VIEW_BUSES = 0x43
 

@@ -5,40 +5,43 @@
 
 """Adaptateur console ↔ surface — la LOGIQUE, sans entrée/sortie.
 
-Entrées : le document de la console (/doc?live=1), la vue faders (/doc?faders=1), la DISPOSITION
-suivie, les événements décodés de la surface (mcu.decode), les mesures. Sorties : des ÉCRITURES pour
-la console (`("set", chemin, valeur)` / `("mute", id, on)`), des COMMANDES de groupe (pages, couche,
-mode d'encodeur — partagés par les surfaces d'un même opérateur) et des messages MIDI. Le fil de la
-session (session.py) fait les entrées/sorties ; tout ce qui se décide se décide ici, et se teste hors
-ligne (tests/verif_control_surface.py).
+Entrées : le document de la console (/doc?live=1, pour les CHEMINS et les valeurs), la vue faders
+(/doc?faders=1), la RÉPARTITION suivie (déjà résolue par l'orchestrateur, app/console_operator.py), les
+événements décodés de la surface (mcu.decode), les mesures. Sorties : des ÉCRITURES pour la console
+(`("set", chemin, valeur)` / `("mute", id, on)`), des COMMANDES de groupe (pages, mode d'encodeur) et des
+messages MIDI. Le fil de la session (session.py) fait les entrées/sorties ; tout ce qui se décide se
+décide ici, et se teste hors ligne (tests/verif_control_surface.py).
 
-DEUX COUCHES sur les faders :
-  - « tranches » : la DISPOSITION de la console (ordre et pages, comme les dispositions de
-    l'interface) ; par défaut la disposition générale = toutes les tranches dans l'ordre du document.
-    Chaque page de la disposition commence sur une nouvelle banque de 8 (une page de 5 laisse 3 voies
-    vides plutôt que de mêler deux pages sur la surface) ;
-  - « bus » : les bus qui portent un fader (groupes, master, aux, matrices…), dans l'ordre du
-    document, par banques de 8. Les monitorings (bus d'écoute) n'y sont pas : ils se règlent ailleurs.
-  Boutons (convention MCU, à confirmer sur l'appareil) : « pistes audio » → tranches, « bus » →
-  bus, « global » → bascule entre les deux. Banque ◀ ▶ : ±8 dans la couche affichée ; canal ◀ ▶ : ±1.
+RÉPARTITION (docs/chantiers/CONSOLE_MEMOIRES.md, décisions du 2026-10-17) : des pages ordonnées dont les
+éléments MÊLENT tranches, bus et VCA, une taille de page, un master. La surface en reçoit la forme résolue
+— pages déjà coupées, page « Reste » déjà calculée, `operable` déjà jugé par la règle des zones : on n'en
+recalcule AUCUNE seconde version ici. Défaut d'une surface : la disposition générale (`whole_console_for`,
+tranches puis bus puis VCA). Chaque page commence sur une banque de 8 : une page de 12 occupe deux banques
+(8 + 4, le reste vide), jamais à cheval sur la page suivante.
 
-Règles reprises de l'interface de la console (plugins/audio_console/control.js), pas réinventées :
-  - DROITS (`canOperate`) : un opérateur restreint n'opère que ce qui est dans une zone qui lui est
-    attribuée, plus ce qui n'est dans aucune zone. Une voie qu'il ne peut pas opérer GARDE SA PLACE
-    dans la disposition et reste INERTE : écran vide, moteur garé en bas (il ne suit plus la console),
-    couronne et LED éteintes, gestes ignorés. Le proxy reste juge (le client refiltre chaque écriture).
-  - PFL UN PAR UN (`soloApply`) : allumer le PFL d'une voie dans un monitoring éteint les autres PFL
-    DE CE MONITORING (et de lui seul) ; l'éteindre n'éteint qu'elle. Bus : seuls ceux qui portent un
-    PFL (PFL_KINDS de la console).
-  - Loi de fader : fader_law (copie de DB_KNOTS / SP_FADER).
+★ PLUS DE « COUCHE BUS » (retirée le 2026-10-17, phase 1c) : elle n'existait que parce que la disposition
+ne connaissait que des tranches. Une répartition place les bus où l'opérateur les veut, et la disposition
+générale les range après les tranches : une seconde couche ferait voir deux fois les mêmes bus, avec deux
+pages courantes à garder en tête. Les boutons de vue de la convention restent, en RACCOURCIS : « bus » saute
+à la première banque qui contient un bus, « pistes audio » à la première qui contient une tranche.
 
-Retour moteur : tant qu'un fader est TOUCHÉ, on ne lui renvoie AUCUNE position (la main et le moteur
-se battraient) ; au relâcher, on renvoie la valeur de la console, même inchangée. Un mouvement reçu
-sans toucher vaut toucher pendant IMPLICIT_TOUCH_S.
+Ce que pilote une voie, selon le genre :
+  - tranche : fader, mute (/mute), PFL, pan, trim, départs aux ;
+  - bus : fader (ou, pour un monitoring, son niveau d'écoute `buses.<id>.level_db`), mute s'il en a un,
+    PFL pour les bus qui en portent (PFL_KINDS de la console), pan / trim s'il en a ;
+  - VCA : son niveau `vcas.<id>.level_db` et son mute `vcas.<id>.mute` (écrits ainsi par l'interface,
+    control.js : SP_VCA, bindFlag) ; ni PFL, ni pan, ni trim — la couronne reste éteinte.
+Une voie NON OPÉRABLE garde sa place et reste INERTE : écran vide, moteur garé en bas (il ne suit plus la
+console), couronne, LED et vu-mètre éteints, gestes ignorés. Le proxy reste juge (le client refiltre).
 
-Rafraîchissement : la vue faders porte `rev`, qui change à CHAQUE écriture acceptée par la console
-(réglage, mute, PFL, ordre, structure). `update_faders` dit quand il a changé (égalité seulement) :
-la session relit alors /doc?live=1 (pan, trim, départs, PFL…).
+PFL UN PAR UN (`soloApply` de control.js) : allumer le PFL d'une voie dans un monitoring éteint les autres
+PFL DE CE MONITORING (et de lui seul) ; l'éteindre n'éteint qu'elle.
+
+Retour moteur : tant qu'un fader est TOUCHÉ, on ne lui renvoie AUCUNE position ; au relâcher, on renvoie la
+valeur de la console, même inchangée. Un mouvement reçu sans toucher vaut toucher pendant IMPLICIT_TOUCH_S.
+
+Rafraîchissement : la vue faders porte `rev`, qui change à CHAQUE écriture acceptée ; `update_faders` dit
+quand il a changé (égalité seulement) et la session relit alors le document.
 """
 import time
 
@@ -46,7 +49,6 @@ from . import fader_law as fl
 from . import mcu
 
 MODES = ("pan", "trim", "send")
-LAYERS = ("strips", "buses")
 PFL_BUS_KINDS = ("group", "master", "aux", "matrix")   # PFL_KINDS de la console
 PAN_STEP = 0.02                 # par cran d'encodeur : -1..1 en 100 crans
 TRIM_STEP_DB = 0.25
@@ -58,50 +60,40 @@ NEG_INF = float("-inf")
 _NO_REV = object()
 
 
-def operable_ids(doc, granted_zones, restricted):
-    """Ids de tranches/bus qu'un opérateur peut opérer — règle de `canOperate` (control.js) et de
-    app/plugin_zones.filter_request : non restreint → tout ; sinon zones attribuées + hors zone.
-    Un élément appartient aussi aux zones qui listent un de ses ANCÊTRES (plugin_zones.element_zones)."""
-    from app import plugin_zones
-    ids = [o.get("id") for o in (doc.get("strips") or []) + (doc.get("buses") or [])
-           if isinstance(o, dict) and o.get("id")]
-    if not restricted:
-        return set(ids)
-    mine = set(granted_zones or ())
-    out = set()
-    for i in ids:
-        zs = plugin_zones.element_zones(doc, i)
-        if not zs or zs & mine:
-            out.add(i)
+def slots_from_arrangement(arr, known, n):
+    """Répartition résolue → voies à plat ; chaque page commence sur une banque de `n`.
+    Un élément inconnu du document vivant devient une voie vide : la position est gardée."""
+    out = []
+    for page in (arr or {}).get("pages") or []:
+        items = [it.get("id") if isinstance(it, dict) and it.get("id") in known else None
+                 for it in (page or {}).get("items") or []]
+        if not items:
+            continue
+        out += items
+        while len(out) % n:
+            out.append(None)
     return out
 
 
-def default_disposition(doc):
-    """Disposition générale : une seule page, toutes les tranches dans l'ordre du document."""
-    return {"id": "", "pages": [[o["id"] for o in doc.get("strips") or [] if isinstance(o, dict) and o.get("id")]]}
-
-
-def slots_from_disposition(disp, known, n):
-    """Disposition {pages: [[id, …], …]} → voies à plat ; chaque page commence sur une banque de `n`.
-    Un id inconnu du document (tranche supprimée) devient une voie vide : la position est gardée."""
-    out = []
-    for page in (disp or {}).get("pages") or []:
-        if not isinstance(page, list):
-            continue
-        ids = [x if isinstance(x, str) and x in known else None for x in page]
-        if not ids:
-            continue
-        out += ids
-        while len(out) % n:
-            out.append(None)
+def operable_of(*arrangements):
+    """Ids marqués `operable` par l'orchestrateur, dans une ou plusieurs répartitions résolues."""
+    out = set()
+    for arr in arrangements:
+        for page in (arr or {}).get("pages") or []:
+            for it in (page or {}).get("items") or []:
+                if isinstance(it, dict) and it.get("operable"):
+                    out.add(it.get("id"))
+        m = (arr or {}).get("master")
+        if isinstance(m, dict) and m.get("operable"):
+            out.add(m.get("id"))
     return out
 
 
 def resolve_listen(listens, override="", operator_listen=None):
     """Monitoring où va le PFL de la surface — fonction UNIQUE :
        1. la SURCHARGE de la surface (réglage facultatif), si ce monitoring existe ;
-       2. celui de l'OPÉRATEUR (lien côté serveur, source abstraite — cf. sources.py) ;
-       3. en dernier repli, le premier (défaut de l'interface)."""
+       2. le monitoring COURANT de l'opérateur (console_operator.monitor_for → `current`) ;
+       3. en dernier repli, le premier."""
     for cand in (override, operator_listen):
         if cand and cand in listens:
             return cand
@@ -139,23 +131,22 @@ class Adapter:
         self.has_globals = bool(profile.get("globals"))
         self.device = int(profile.get("device", mcu.DEVICE_MAIN))
         self.mode_buttons = dict(profile.get("mode_buttons") or {})
-        self.layer_buttons = dict(profile.get("layer_buttons") or {})
+        self.jump_buttons = dict(profile.get("jump_buttons") or {})
         self.now = now
         self.log = log
         self.doc = {}
-        self.items = {}             # id → {kind: strip|bus, bus_kind, label, fader, pan, trim, mute, sends}
-        self.slots = {"strips": [], "buses": []}
-        self.disposition = None     # None = disposition générale
+        self.items = {}             # id → {kind: strip|bus|vca, bus_kind, label, fader, pan, trim, mute, sends}
+        self.slots = []
+        self.arrangement = None     # répartition résolue suivie (None = rien encore)
+        self.master = None          # {kind, id}
         self.operable = set()
         self.listens = []
-        self.listen = None          # id du bus d'écoute (monitoring) où va le PFL
+        self.listen = None          # id du bus d'écoute où va le PFL
         self.listen_override = ""   # réglage facultatif de la surface
-        self.operator_listen = None  # monitoring de l'opérateur (source côté serveur)
+        self.operator_listen = None  # monitoring courant de l'opérateur (côté serveur)
         self.aux = []               # ids des bus aux, ordre de la console
-        self.master = None          # {id, fader eid}
         self.gain, self.muted = {}, {}
-        self.layer = "strips"
-        self.offset = 0             # index de la voie 0 dans self.slots[self.layer]
+        self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
         self.writable = True
         self.touched = set()
@@ -166,8 +157,8 @@ class Adapter:
         self.rev = _NO_REV
 
     # ── entrées : console ─────────────────────────────────────────────────────────────────────
-    def load_doc(self, doc, operable=None):
-        """Document vivant (/doc?live=1). `operable` = ids opérables (operable_ids), None = tout."""
+    def load_doc(self, doc):
+        """Document vivant (/doc?live=1) : chemins, valeurs, monitorings, PFL."""
         self.doc = doc if isinstance(doc, dict) else {}
         self.version = self.doc.get("version")
         items = {}
@@ -184,54 +175,64 @@ class Adapter:
                 }
                 if fad is not None:
                     self.gain[o["id"]] = fl.from_wire((fad.get("params") or {}).get("gain_db", 0.0))
+                elif kind == "bus" and o.get("kind") == "listen":
+                    self.gain[o["id"]] = fl.from_wire(o.get("level_db", 0.0))
                 if mute is not None:
                     self.muted[o["id"]] = bool((mute.get("params") or {}).get("on"))
+        for v in self.doc.get("vcas") or []:
+            if isinstance(v, dict) and v.get("id"):
+                items[v["id"]] = {"kind": "vca", "bus_kind": None, "label": v.get("short") or v.get("label") or v["id"],
+                                  "fader": None, "pan": None, "trim": None, "mute": None, "sends": {}}
+                self.gain[v["id"]] = fl.from_wire(v.get("level_db", 0.0))
+                self.muted[v["id"]] = bool(v.get("mute"))
         self.items = items
         buses = [b for b in self.doc.get("buses") or [] if isinstance(b, dict) and b.get("id")]
         self.aux = [b["id"] for b in buses if b.get("kind") == "aux"]
         self.listens = [b["id"] for b in buses if b.get("kind") == "listen"]
         self.listen = resolve_listen(self.listens, self.listen_override, self.operator_listen)
-        self.master = None
-        for b in buses:
-            if b.get("kind") == "master" and _elem(b, "fader") is not None:
-                self.master = {"id": b["id"], "fader": _elem(b, "fader")["id"]}
-                break
         if self.aux_bus not in self.aux:
             self.aux_bus = self.aux[0] if self.aux else None
-        self._build_slots()
-        self.set_operable(operable)
+        self._build()
 
-    def set_disposition(self, disp):
-        """Disposition suivie (None = générale). Les voies sont recalculées tout de suite."""
-        self.disposition = disp if isinstance(disp, dict) and disp.get("pages") else None
-        self._build_slots()
+    def set_arrangement(self, arr, whole=None):
+        """Répartition RÉSOLUE à suivre (forme de console_operator) ; `whole` = la disposition générale
+        résolue, qui sert de repli pour le master et pour la règle `operable` du master de repli."""
+        self.arrangement = arr if isinstance(arr, dict) else None
+        self._whole = whole if isinstance(whole, dict) else None
+        self._build()
 
     def set_operator_listen(self, listen_id):
         self.operator_listen = listen_id or None
         self.listen = resolve_listen(self.listens, self.listen_override, self.operator_listen)
 
-    def _build_slots(self):
-        strips = {k for k, v in self.items.items() if v["kind"] == "strip"}
-        disp = self.disposition or default_disposition(self.doc)
-        self.slots["strips"] = slots_from_disposition(disp, strips, self.n)
-        self.slots["buses"] = [b["id"] for b in self.doc.get("buses") or []
-                               if isinstance(b, dict) and b.get("id") in self.items
-                               and b.get("kind") != "listen" and self.items[b["id"]]["fader"] is not None]
-
-    def set_operable(self, operable):
-        all_ids = set(self.items)
-        self.operable = set(all_ids) if operable is None else set(operable) & all_ids
+    def _build(self):
+        arr = getattr(self, "arrangement", None)
+        whole = getattr(self, "_whole", None)
+        self.slots = slots_from_arrangement(arr, self.items, self.n)
+        self.operable = operable_of(arr, whole) & set(self.items)
+        self.master = None
+        m = (arr or {}).get("master")
+        if isinstance(m, dict) and m.get("id") in self.items:
+            self.master = {"kind": m.get("kind"), "id": m["id"]}
+        else:
+            for b in self.doc.get("buses") or []:
+                if isinstance(b, dict) and b.get("kind") == "master" and _elem(b, "fader") is not None:
+                    self.master = {"kind": "bus", "id": b["id"]}
+                    break
 
     def update_faders(self, view):
-        """Vue faders (/doc?faders=1) : niveaux et mutes. Rend True quand `rev` a changé (égalité
-        seulement) : le document est à relire. Console d'avant `rev` : repli sur `version`."""
+        """Vue faders (/doc?faders=1) : niveaux et mutes (tranches, bus, VCA). Rend True quand `rev` a
+        changé (égalité seulement) : le document est à relire. Console d'avant `rev` : repli sur `version`."""
         if not isinstance(view, dict):
             return False
         for fid, f in (view.get("faders") or {}).items():
-            if not isinstance(f, dict):
-                continue
-            self.gain[fid] = fl.from_wire(f.get("gain_db"))
-            self.muted[fid] = bool(f.get("mute"))
+            if isinstance(f, dict):
+                self.gain[fid] = fl.from_wire(f.get("gain_db"))
+                self.muted[fid] = bool(f.get("mute"))
+        for vid, v in (view.get("vcas") or {}).items():
+            if isinstance(v, dict):
+                self.gain[vid] = fl.from_wire(v.get("level_db"))
+                self.muted[vid] = bool(v.get("mute"))
         if "rev" in view:
             changed = self.rev is not _NO_REV and view["rev"] != self.rev
             self.rev = view["rev"]
@@ -239,22 +240,17 @@ class Adapter:
         return view.get("version") is not None and view.get("version") != self.version
 
     # ── pagination ────────────────────────────────────────────────────────────────────────────
-    def set_view(self, layer, offset):
-        layer = layer if layer in LAYERS else "strips"
+    def set_offset(self, offset):
         offset = max(0, int(offset))
-        if (layer, offset) != (self.layer, self.offset):
-            self.layer, self.offset = layer, offset
+        if offset != self.offset:
+            self.offset = offset
             self.touched.clear()
             self.implicit.clear()
 
-    def set_offset(self, offset):
-        self.set_view(self.layer, offset)
-
     def strip_at(self, ch):
         """Id affiché sur la voie `ch` (opérable ou non), ou None (voie vide)."""
-        sl = self.slots.get(self.layer) or []
         i = self.offset + ch
-        return sl[i] if 0 <= i < len(sl) else None
+        return self.slots[i] if 0 <= i < len(self.slots) else None
 
     def active_at(self, ch):
         """Id de la voie `ch` s'il est OPÉRABLE, sinon None (voie vide ou inerte)."""
@@ -266,23 +262,32 @@ class Adapter:
         return [x for x in (self.active_at(c) for c in range(self.n)) if x]
 
     def slot_count(self):
-        return len(self.slots.get(self.layer) or [])
+        return len(self.slots)
+
+    def first_bank_of(self, kind):
+        """Index de la première banque qui CONTIENT un élément de ce genre, ou None. (« Contient » et non
+        « commence par » : la disposition générale range les premiers bus juste après les dernières
+        tranches, dans la même banque — c'est là qu'on veut arriver.)"""
+        for i in range(0, len(self.slots), self.n):
+            if any(sid and (self.items.get(sid) or {}).get("kind") == kind for sid in self.slots[i:i + self.n]):
+                return i
+        return None
 
     # ── écritures ─────────────────────────────────────────────────────────────────────────────
     def _can(self, sid):
         return self.writable and sid in self.operable
 
-    def _base(self, sid):
-        it = self.items.get(sid)
-        return ("strips." if it and it["kind"] == "strip" else "buses.") + sid
-
     def _fader_path(self, sid):
-        if self.master and sid == self.master["id"]:
-            return "buses.%s.chain.%s.params.gain_db" % (sid, self.master["fader"])
         it = self.items.get(sid)
-        if not it or it["fader"] is None:
+        if not it:
             return None
-        return "%s.chain.%s.params.gain_db" % (self._base(sid), it["fader"]["id"])
+        if it["kind"] == "vca":
+            return "vcas.%s.level_db" % sid
+        if it["fader"] is not None:
+            return "%s.%s.chain.%s.params.gain_db" % ("strips" if it["kind"] == "strip" else "buses", sid, it["fader"]["id"])
+        if it["bus_kind"] == "listen":
+            return "buses.%s.level_db" % sid
+        return None
 
     def solo_path(self, sid):
         return "buses.%s.solo.%s" % (self.listen, sid)
@@ -318,6 +323,10 @@ class Adapter:
     def is_pfl(self, sid):
         return bool(self._solo_dict().get(sid)) if self.listen else False
 
+    def _has_mute(self, sid):
+        it = self.items.get(sid) or {}
+        return it.get("kind") == "vca" or it.get("mute") is not None
+
     # ── entrées : surface ─────────────────────────────────────────────────────────────────────
     def handle(self, ev):
         """Événement décodé → (écritures console, commandes de groupe)."""
@@ -337,8 +346,10 @@ class Adapter:
             if ch not in self.touched:
                 self.implicit[ch] = self.now() + IMPLICIT_TOUCH_S
             self.sent.pop(("fader", ch), None)         # la position physique a bougé : à resynchroniser
-            sid = self.master["id"] if (ch == mcu.MASTER_CHANNEL and self.master and self.has_master) \
-                else (self.active_at(ch) if ch is not None and ch < self.n else None)
+            if ch == mcu.MASTER_CHANNEL:
+                sid = self.master["id"] if (self.master and self.has_master) else None
+            else:
+                sid = self.active_at(ch) if ch is not None and ch < self.n else None
             path = self._fader_path(sid) if sid else None
             if path and self._can(sid):
                 db = fl.from_14(ev.get("value", 0))
@@ -359,14 +370,16 @@ class Adapter:
                 if not sid or not self._can(sid):
                     return writes, cmds
                 if name == "solo":
-                    # Droit jugé sur la VOIE, pas sur le bus d'écoute : c'est la règle du manifeste
-                    # de la console (`owner` saute « buses.<écoute>.solo. »).
+                    # Droit jugé sur la VOIE, pas sur le bus d'écoute : règle du manifeste de la console
+                    # (`owner` saute « buses.<écoute>.solo. »).
                     if self.listen is not None and self._pfl_capable(sid):
                         writes += self.solo_apply(sid, not self.is_pfl(sid))
-                elif name == "mute":
-                    if self.items.get(sid, {}).get("mute") is not None:
-                        on = not self.muted.get(sid, False)
-                        self.muted[sid] = on
+                elif name == "mute" and self._has_mute(sid):
+                    on = not self.muted.get(sid, False)
+                    self.muted[sid] = on
+                    if self.items[sid]["kind"] == "vca":
+                        writes.append(("set", "vcas.%s.mute" % sid, on))
+                    else:
                         writes.append(("mute", sid, on))
                 elif name == "vpot_push":
                     writes += self._encoder_push(sid)
@@ -380,10 +393,10 @@ class Adapter:
                     cmds.append(("mode", "send", self.aux[(i + 1) % len(self.aux)]))
                 else:
                     cmds.append(("mode", mode, self.aux_bus))
-            elif name in self.layer_buttons:
-                cmds.append(("layer", self.layer_buttons[name]))
-            elif name == "global":
-                cmds.append(("layer", "buses" if self.layer == "strips" else "strips"))
+            elif name in self.jump_buttons:
+                i = self.first_bank_of(self.jump_buttons[name])
+                if i is not None:
+                    cmds.append(("goto", i))
             elif name == "bank_left":
                 cmds.append(("shift", -self.n))
             elif name == "bank_right":
@@ -403,19 +416,23 @@ class Adapter:
         elif self.aux_bus not in self.aux:
             self.aux_bus = self.aux[0] if self.aux else None
 
+    def _base(self, sid):
+        return ("strips." if self.items[sid]["kind"] == "strip" else "buses.") + sid
+
     def _encoder(self, sid, delta):
         it = self.items.get(sid) or {}
-        base = self._base(sid)
+        if it.get("kind") == "vca":
+            return []
         if self.mode == "pan" and it.get("pan") is not None:
             p = it["pan"].setdefault("params", {})
             v = round(max(-1.0, min(1.0, float(p.get("pos", 0.0)) + delta * PAN_STEP)), 2)
             p["pos"] = v
-            return [("set", "%s.chain.%s.params.pos" % (base, it["pan"]["id"]), v)]
+            return [("set", "%s.chain.%s.params.pos" % (self._base(sid), it["pan"]["id"]), v)]
         if self.mode == "trim" and it.get("trim") is not None:
             p = it["trim"].setdefault("params", {})
             v = round(max(TRIM_MIN_DB, min(TRIM_MAX_DB, float(p.get("gain_db", 0.0)) + delta * TRIM_STEP_DB)), 2)
             p["gain_db"] = v
-            return [("set", "%s.chain.%s.params.gain_db" % (base, it["trim"]["id"]), v)]
+            return [("set", "%s.chain.%s.params.gain_db" % (self._base(sid), it["trim"]["id"]), v)]
         if self.mode == "send" and it.get("kind") == "strip":
             s = (it.get("sends") or {}).get(self.aux_bus)
             if s is None:
@@ -428,13 +445,14 @@ class Adapter:
 
     def _encoder_push(self, sid):
         it = self.items.get(sid) or {}
-        base = self._base(sid)
+        if it.get("kind") == "vca":
+            return []
         if self.mode == "pan" and it.get("pan") is not None:
             it["pan"].setdefault("params", {})["pos"] = 0.0
-            return [("set", "%s.chain.%s.params.pos" % (base, it["pan"]["id"]), 0.0)]
+            return [("set", "%s.chain.%s.params.pos" % (self._base(sid), it["pan"]["id"]), 0.0)]
         if self.mode == "trim" and it.get("trim") is not None:
             it["trim"].setdefault("params", {})["gain_db"] = 0.0
-            return [("set", "%s.chain.%s.params.gain_db" % (base, it["trim"]["id"]), 0.0)]
+            return [("set", "%s.chain.%s.params.gain_db" % (self._base(sid), it["trim"]["id"]), 0.0)]
         if self.mode == "send" and it.get("kind") == "strip":
             s = (it.get("sends") or {}).get(self.aux_bus)
             if s is not None:
@@ -460,6 +478,8 @@ class Adapter:
 
     def _value_text(self, sid):
         it = self.items.get(sid) or {}
+        if it.get("kind") == "vca":
+            return fmt_db(self.gain.get(sid, NEG_INF))
         if self.mode == "pan":
             return fmt_pan(float(it["pan"].get("params", {}).get("pos", 0.0))) if it.get("pan") else ""
         if self.mode == "trim":
@@ -472,9 +492,9 @@ class Adapter:
         return fmt_db(fl.from_wire(s.get("level_db", NEG_INF)), plus=True)
 
     def _ring(self, ch, sid):
-        if not sid:
+        it = self.items.get(sid) or {} if sid else {}
+        if not sid or it.get("kind") == "vca":
             return mcu.encode_ring(ch, 0)
-        it = self.items.get(sid) or {}
         if self.mode == "pan" and it.get("pan") is not None:
             pos = float(it["pan"].get("params", {}).get("pos", 0.0))
             return mcu.encode_ring(ch, mcu.ring_position((pos + 1) / 2), mcu.RING_DOT, center=abs(pos) < 0.005)
@@ -506,7 +526,7 @@ class Adapter:
             sid = self.active_at(ch)
             it = self.items.get(sid) or {}
             if not self.motor_suppressed(ch):
-                v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and it.get("fader") is not None else 0
+                v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
             self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, it.get("label", "") if sid else "", self.device))
             self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, self._value_text(sid) if sid else "", self.device))
@@ -515,18 +535,16 @@ class Adapter:
             self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), bool(sid) and self.muted.get(sid, False)))
         if self.has_master and not self.motor_suppressed(mcu.MASTER_CHANNEL):
             mid = self.master["id"] if self.master and self.master["id"] in self.operable else None
-            v = fl.db_to_14(self.gain.get(mid, NEG_INF)) if mid else 0
+            v = fl.db_to_14(self.gain.get(mid, NEG_INF)) if mid and self._fader_path(mid) else 0
             self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, v))
         if self.has_globals:
             for btn, mode in self.mode_buttons.items():
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], self.mode == mode))
-            for btn, layer in self.layer_buttons.items():
-                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], self.layer == layer))
         return out
 
     def meter_messages(self, peaks):
         """`peaks` = {id: crête dBFS (max des canaux)} → messages vu-mètres des voies de la page
-        (voie vide ou inerte : éteint)."""
+        (voie vide, inerte, ou VCA sans signal : éteint)."""
         out = []
         for ch in range(self.n):
             sid = self.active_at(ch)
