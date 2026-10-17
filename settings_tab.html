@@ -48,6 +48,8 @@
                 <select id="cs_f_listen"></select></div>
             <div class="field"><label for="cs_f_layout">{{ _('service.control_surface.f_layout') }}</label>
                 <select id="cs_f_layout"></select></div>
+            <div class="field" id="cs_f_fixed_row"><label for="cs_f_fixed">{{ _('service.control_surface.f_fixed') }}</label>
+                <select id="cs_f_fixed"></select></div>
             <div class="field"><label for="cs_f_order">{{ _('service.control_surface.f_order') }}</label>
                 <input type="number" id="cs_f_order" min="0" inputmode="numeric"></div>
             <div class="field"><label for="cs_f_start">{{ _('service.control_surface.f_start_page') }}</label>
@@ -105,6 +107,7 @@
           + (s.linked !== false && (s.effective_layout || '') !== (s.layout || '') ? ' · ' + T('layout_from_first') : '')
           + (lv.state === 'connected' && !lv.layout_found ? ' — ' + T('layout_missing') : ''),
           lv.state === 'connected' && !lv.layout_found ? 'cs-bad' : '')
+        + (lv.fixed_missing && st === 'connected' ? line(T('f_fixed'), (s.fixed_fader || '') + ' — ' + T('fixed_missing'), 'cs-bad') : '')
         + line(T('f_linked'), s.linked === false ? T('independent') : T('linked'))
         + (lv.read_only && st === 'connected' ? line('', T('read_only'), 'cs-bad') : '')
         + (s.enabled ? '' : line('', T('disabled'), 'meta'))
@@ -141,7 +144,22 @@
     const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value);
     fillSelect($('cs_f_listen'), [{ value: '', label: T('f_listen_first') }].concat(((c && c.listens) || []).map((b) => ({ value: b.id, label: b.label }))),
       EDIT ? EDIT.listen_bus : '');
+    window.csFillFixed();
     window.csFillLayouts();
+  };
+  // Fader fixe : réglage de la SURFACE (plus de la répartition), indépendant de la page ; seulement si le
+  // profil a un fader master. Choix : rien, PGM, le monitoring, un bus ou un VCA de la console choisie.
+  window.csFillFixed = function () {
+    const prof = (OPTS.profiles || []).find((p) => p.id === $('cs_f_profile').value);
+    $('cs_f_fixed_row').style.display = prof && prof.master ? '' : 'none';
+    const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value) || {};
+    const cur = EDIT && EDIT.fixed_fader != null ? EDIT.fixed_fader : 'pgm';
+    const items = [{ value: 'pgm', label: T('fixed.pgm') }, { value: 'monitor', label: T('fixed.monitor') }]
+      .concat((c.buses || []).map((b) => ({ value: 'bus:' + b.id, label: T('fixed.bus') + ' · ' + b.label })))
+      .concat((c.vcas || []).map((v) => ({ value: 'vca:' + v.id, label: T('fixed.vca') + ' · ' + v.label })))
+      .concat([{ value: '', label: T('fixed.none') }]);
+    if (cur && !items.some((o) => o.value === cur)) items.push({ value: cur, label: cur + ' — ' + T('fixed_missing') });
+    fillSelect($('cs_f_fixed'), items, cur);
   };
   // Sélecteur « Disposition » : la disposition générale en tête, puis les répartitions OFFERTES À
   // L'OPÉRATEUR choisi (partagées, puis les siennes) — d'où la relecture quand l'opérateur change.
@@ -171,6 +189,7 @@
     $('cs_f_enabled').checked = EDIT.enabled !== false;
     $('cs_f_linked').checked = EDIT.linked !== false;
     fillSelect($('cs_f_profile'), (OPTS.profiles || []).map((p) => ({ value: p.id, label: T('profile.' + p.id) })), EDIT.profile);
+    $('cs_f_profile').onchange = window.csFillFixed;
     fillSelect($('cs_f_console'), [{ value: '', label: T('none') }].concat((OPTS.consoles || []).map((c) => ({ value: c.ref, label: c.label }))), EDIT.console || '');
     fillSelect($('cs_f_operator'), [{ value: '', label: T('none') }].concat((OPTS.users || []).map((u) => ({ value: String(u.id), label: u.label }))), EDIT.operator_id == null ? '' : EDIT.operator_id);
     window.csFillListens();
@@ -184,7 +203,7 @@
       name: $('cs_f_name').value, host: $('cs_f_host').value, port: Number($('cs_f_port').value || 0),
       profile: $('cs_f_profile').value, console: $('cs_f_console').value,
       operator_id: $('cs_f_operator').value === '' ? null : Number($('cs_f_operator').value),
-      listen_bus: $('cs_f_listen').value, layout: $('cs_f_layout').value, order: Number($('cs_f_order').value || 0),
+      listen_bus: $('cs_f_listen').value, layout: $('cs_f_layout').value, fixed_fader: $('cs_f_fixed').value, order: Number($('cs_f_order').value || 0),
       start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked, linked: $('cs_f_linked').checked,
     };
     const r = EDIT && EDIT.id ? await send('PUT', '/api/control_surface/surfaces/' + encodeURIComponent(EDIT.id), body)

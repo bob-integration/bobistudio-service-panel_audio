@@ -13,11 +13,15 @@ messages MIDI. Le fil de la session (session.py) fait les entrées/sorties ; tou
 décide ici, et se teste hors ligne (tests/verif_control_surface.py).
 
 RÉPARTITION (docs/chantiers/CONSOLE_MEMOIRES.md, décisions du 2026-10-17) : des pages ordonnées dont les
-éléments MÊLENT tranches, bus et VCA, une taille de page, un master. La surface en reçoit la forme résolue
+éléments MÊLENT tranches, bus et VCA, une taille de page. La surface en reçoit la forme résolue
 — pages déjà coupées, page « Reste » déjà calculée, `operable` déjà jugé par la règle des zones : on n'en
 recalcule AUCUNE seconde version ici. Défaut d'une surface : la disposition générale (`whole_console_for`,
 tranches puis bus puis VCA). Chaque page commence sur une banque de 8 : une page de 12 occupe deux banques
 (8 + 4, le reste vide), jamais à cheval sur la page suivante.
+
+FADER FIXE (décision de l'exploitant, 2026-10-17) : réglé sur la SURFACE quand on lui affecte une répartition,
+plus dans la répartition (le `master` d'une répartition ancienne n'est plus lu). Rien, PGM (le bus master),
+le monitoring de la surface (celui de l'opérateur, ou la surcharge), un bus ou un VCA ; indépendant de la page.
 
 ★ PLUS DE « COUCHE BUS » (retirée le 2026-10-17, phase 1c) : elle n'existait que parce que la disposition
 ne connaissait que des tranches. Une répartition place les bus où l'opérateur les veut, et la disposition
@@ -89,6 +93,21 @@ def operable_of(*arrangements):
     return out
 
 
+FIXED_FADER_DEFAULT = "pgm"
+
+
+def parse_fixed_fader(v):
+    """Réglage « fader fixe » d'une surface → (genre, id) ou None si invalide.
+    "" = rien · "pgm" = le bus master · "monitor" = le monitoring de la surface · "bus:<id>" · "vca:<id>"."""
+    v = str(v if v is not None else FIXED_FADER_DEFAULT).strip()
+    if v in ("", "pgm", "monitor"):
+        return (v, None)
+    kind, _, eid = v.partition(":")
+    if kind in ("bus", "vca") and eid:
+        return (kind, eid)
+    return None
+
+
 def resolve_listen(listens, override="", operator_listen=None):
     """Monitoring où va le PFL de la surface — fonction UNIQUE :
        1. la SURCHARGE de la surface (réglage facultatif), si ce monitoring existe ;
@@ -138,7 +157,11 @@ class Adapter:
         self.items = {}             # id → {kind: strip|bus|vca, bus_kind, label, fader, pan, trim, mute, sends}
         self.slots = []
         self.arrangement = None     # répartition résolue suivie (None = rien encore)
-        self.master = None          # {kind, id}
+        self.master = None          # {kind, id} — le FADER FIXE résolu (None = inerte)
+        # Fader fixe : réglage de la SURFACE (décision de l'exploitant, 2026-10-17), plus de la répartition —
+        # le champ `master` d'une répartition ancienne n'est plus lu. Indépendant de la page.
+        self.fixed_fader = FIXED_FADER_DEFAULT
+        self.fixed_missing = False  # réglé sur un élément que la console n'a pas (ou plus)
         self.operable = set()
         self.listens = []
         self.listen = None          # id du bus d'écoute où va le PFL
@@ -204,21 +227,40 @@ class Adapter:
     def set_operator_listen(self, listen_id):
         self.operator_listen = listen_id or None
         self.listen = resolve_listen(self.listens, self.listen_override, self.operator_listen)
+        self._resolve_fixed()
 
     def _build(self):
         arr = getattr(self, "arrangement", None)
         whole = getattr(self, "_whole", None)
         self.slots = slots_from_arrangement(arr, self.items, self.n)
         self.operable = operable_of(arr, whole) & set(self.items)
-        self.master = None
-        m = (arr or {}).get("master")
-        if isinstance(m, dict) and m.get("id") in self.items:
-            self.master = {"kind": m.get("kind"), "id": m["id"]}
+        self._resolve_fixed()
+
+    def set_fixed_fader(self, value):
+        self.fixed_fader = FIXED_FADER_DEFAULT if value is None else str(value)
+        self._resolve_fixed()
+
+    def _resolve_fixed(self):
+        """Fader fixe → {kind, id} d'un élément du document vivant, ou None (rien, ou introuvable)."""
+        self.master, self.fixed_missing = None, False
+        if not self.has_master:
+            return
+        parsed = parse_fixed_fader(self.fixed_fader)
+        kind, eid = parsed or ("", None)
+        if kind == "pgm":
+            eid = next((b["id"] for b in self.doc.get("buses") or []
+                        if isinstance(b, dict) and b.get("kind") == "master" and _elem(b, "fader") is not None), None)
+            kind = "bus"
+        elif kind == "monitor":
+            eid, kind = self.listen, "bus"
+        elif kind == "":
+            return
+        it = self.items.get(eid) if eid else None
+        want = "vca" if kind == "vca" else "bus"
+        if it and it["kind"] == want and self._fader_path(eid):
+            self.master = {"kind": want, "id": eid}
         else:
-            for b in self.doc.get("buses") or []:
-                if isinstance(b, dict) and b.get("kind") == "master" and _elem(b, "fader") is not None:
-                    self.master = {"kind": "bus", "id": b["id"]}
-                    break
+            self.fixed_missing = True
 
     def update_faders(self, view):
         """Vue faders (/doc?faders=1) : niveaux et mutes (tranches, bus, VCA). Rend True quand `rev` a

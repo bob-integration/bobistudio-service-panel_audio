@@ -100,6 +100,7 @@ class Session:
         self.profile = pf.get(cfg.get("profile"))
         self.adapter = ad.Adapter(self.profile, now=world.now)
         self.adapter.listen_override = str(cfg.get("listen_bus") or "")
+        self.adapter.set_fixed_fader(cfg.get("fixed_fader"))   # absent (surface d'avant le réglage) = PGM
         # Répartition suivie : celle du PREMIER du groupe pour des surfaces liées (une surface élargie
         # n'a qu'une répartition), la sienne pour une surface indépendante — calculée par __init__.
         self.layout_id = str(cfg.get("_layout", cfg.get("layout")) or "")
@@ -148,7 +149,9 @@ class Session:
                 "mode": g["mode"], "aux": g["aux"], "strips": self.adapter.page_ids(),
                 "layout": self.layout_id, "layout_found": self.layout_found,
                 "read_only": not self.adapter.writable, "console_vmid": (self.console or {}).get("vmid"),
-                "listen_bus": self.adapter.listen, "rx": self.rx, "tx": self.tx, "writes": self.writes,
+                "listen_bus": self.adapter.listen,
+                "fixed_fader": (self.adapter.master or {}).get("id"), "fixed_missing": self.adapter.fixed_missing,
+                "rx": self.rx, "tx": self.tx, "writes": self.writes,
                 "since_s": round(self.world.now() - self.since, 1)}
 
     # ── une passe ──

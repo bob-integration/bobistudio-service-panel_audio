@@ -39,6 +39,7 @@ import logging
 import threading
 import uuid
 
+from . import adapter as ad
 from . import profiles as pf
 from .session import Groups, RealWorld, Session
 
@@ -108,6 +109,12 @@ def normalize_surface(data, base=None):
         s["listen_bus"] = str(d.get("listen_bus") or "").strip()      # SURCHARGE facultative du monitoring
     if "layout" in d or not base:
         s["layout"] = str(d.get("layout") or "").strip()[:64]           # "" = disposition générale
+    if "fixed_fader" in d or not base:
+        ff = d.get("fixed_fader")
+        ff = ad.FIXED_FADER_DEFAULT if ff is None else str(ff).strip()
+        if ad.parse_fixed_fader(ff) is None or len(ff) > 128:
+            raise ConfigError("bad_fixed_fader", value=ff[:64])
+        s["fixed_fader"] = ff                                           # fader fixe : "" pgm monitor bus:<id> vca:<id>
     if "linked" in d or not base:
         s["linked"] = bool(d.get("linked", True))                       # liée à ses voisines (bancs consécutifs)
     if "enabled" in d or not base:
@@ -427,8 +434,13 @@ def consoles():
         doc = plugin_zones.load_doc(c["vmid"], "console")
         buses = [b for b in doc.get("buses") or [] if isinstance(b, dict) and b.get("id")]
         pick = lambda k: [{"id": b["id"], "label": b.get("label") or b["id"]} for b in buses if b.get("kind") == k]
+        vcas = [{"id": v["id"], "label": v.get("label") or v["id"]} for v in doc.get("vcas") or []
+                if isinstance(v, dict) and v.get("id")]
         out.append({"ref": ref, "label": (role or {}).get("label") or c.get("hostname") or str(c["vmid"]),
-                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux")})
+                    "vmid": c["vmid"], "listens": pick("listen"), "aux": pick("aux"),
+                    # choix du FADER FIXE : tous les bus (avec leur genre) et les VCA
+                    "buses": [{"id": b["id"], "label": b.get("label") or b["id"], "kind": b.get("kind")} for b in buses],
+                    "vcas": vcas})
     return sorted(out, key=lambda x: str(x["label"]).lower())
 
 
