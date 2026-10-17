@@ -1,0 +1,83 @@
+{
+  "id": "control_surface",
+  "label": "Surfaces de contrôle",
+  "nav_tab": "pupitres",
+  "tab_group": "pupitres",
+  "tab_order": 2,
+  "tab_template": "control_surface/settings_tab.html",
+  "settings_keys": {
+    "control_surface_enabled": {
+      "type": "bool",
+      "default": false
+    },
+    "control_surface_surfaces": {
+      "type": "list",
+      "default": []
+    }
+  },
+  "version": "0.1.0",
+  "order": 1,
+  "description": "Surfaces de contrôle pour la console audio — pilote générique MCU / HUI et profils (surface 8 faders motorisés, extension 8 faders). Chaque surface est liée à une console et à un opérateur : ses droits, son monitoring.",
+  "actions": [
+    {
+      "id": "set_page",
+      "label": "Surface : aller à la page",
+      "availability": "system",
+      "params": [
+        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
+        {"key": "page", "label": "Page (1 = tranches 1-8)", "type": "number", "default": "1"}
+      ]
+    },
+    {
+      "id": "step_page",
+      "label": "Surface : page suivante / précédente",
+      "availability": "system",
+      "params": [
+        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
+        {"key": "delta", "label": "Pages (+1 suivante, -1 précédente)", "type": "number", "default": "1"}
+      ]
+    },
+    {
+      "id": "set_encoder_mode",
+      "label": "Surface : mode des encodeurs",
+      "availability": "system",
+      "params": [
+        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
+        {"key": "mode", "label": "Mode", "type": "select", "default": "pan", "options": [
+          {"value": "pan", "label": "Pan"},
+          {"value": "trim", "label": "Trim"},
+          {"value": "send", "label": "Départs aux"}
+        ]},
+        {"key": "aux", "label": "Bus aux (mode Départs)", "type": "select", "options_hook": true, "optional": true}
+      ]
+    },
+    {
+      "id": "attach_operator",
+      "label": "Surface : rattacher à un opérateur",
+      "availability": "system",
+      "params": [
+        {"key": "surface", "label": "Surface", "type": "select", "options_hook": true},
+        {"key": "operator", "label": "Opérateur", "type": "select", "options_hook": true}
+      ]
+    }
+  ],
+  "states": [
+    {"id": "connected_count", "label": "Surfaces connectées", "type": "number"},
+    {"id": "s1_connected", "label": "Surface n° 1 : connectée", "type": "bool"},
+    {"id": "s1_page", "label": "Surface n° 1 : page courante", "type": "number"},
+    {"id": "s2_connected", "label": "Surface n° 2 : connectée", "type": "bool"},
+    {"id": "s2_page", "label": "Surface n° 2 : page courante", "type": "number"},
+    {"id": "s3_connected", "label": "Surface n° 3 : connectée", "type": "bool"},
+    {"id": "s3_page", "label": "Surface n° 3 : page courante", "type": "number"},
+    {"id": "s4_connected", "label": "Surface n° 4 : connectée", "type": "bool"},
+    {"id": "s4_page", "label": "Surface n° 4 : page courante", "type": "number"},
+    {"id": "s5_connected", "label": "Surface n° 5 : connectée", "type": "bool"},
+    {"id": "s5_page", "label": "Surface n° 5 : page courante", "type": "number"},
+    {"id": "s6_connected", "label": "Surface n° 6 : connectée", "type": "bool"},
+    {"id": "s6_page", "label": "Surface n° 6 : page courante", "type": "number"},
+    {"id": "s7_connected", "label": "Surface n° 7 : connectée", "type": "bool"},
+    {"id": "s7_page", "label": "Surface n° 7 : page courante", "type": "number"},
+    {"id": "s8_connected", "label": "Surface n° 8 : connectée", "type": "bool"},
+    {"id": "s8_page", "label": "Surface n° 8 : page courante", "type": "number"}
+  ]
+}

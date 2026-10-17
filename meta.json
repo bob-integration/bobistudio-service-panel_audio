@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "published_at": "2026-10-17",
+  "changes": {
+    "Première version (0.1.0)": [
+      "Surfaces de contrôle pour la console audio : plusieurs surfaces, chacune liée à une console (par son emplacement ou son instance) et à un opérateur, dont elle prend les droits (zones) et le monitoring (PFL un par un, comme l'interface).",
+      "Pilote générique MCU : faders 14 bits sur la loi de fader de l'interface, toucher (pas de retour moteur sous la main), encodeurs Pan / Trim / Départs aux, écrans 2×56, LED, vu-mètres depuis le flux /meters de la console. Deux surfaces du même opérateur = pages consécutives.",
+      "Phase 1 sans matériel : le transport réseau n'est PAS livré — il sera écrit contre une capture de l'appareil réel (tools/bancs/control_surface_capture.py). HUI : squelette seulement."
+    ]
+  }
+}

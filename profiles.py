@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 BOBI SAS, France
+# Auteur : Cyril Mazouer, pour le compte de BOBI SAS
+# Distribué sous licence GNU GPL v3 (ou ultérieure) ; voir le fichier LICENSE.
+
+"""Profils de surfaces : ce qu'une famille d'appareils A (nombre de tranches, master, boutons
+globaux) et comment elle parle (protocole, transport).
+
+Un profil décrit un TYPE de matériel, jamais une marque (règle du projet) : « surface 8 faders
+motorisés », « extension 8 faders ». Le libellé affiché vient de l'i18n du service
+(`service.control_surface.profile.<id>`).
+
+`transport` nomme une entrée de transport.TRANSPORTS — vide tant que le transport réel n'est pas
+mesuré (cf. transport.py).
+"""
+
+PROFILES = {
+    # Surface principale : 8 tranches + master, boutons globaux (modes d'encodeur, pages).
+    "motor_fader_8": {
+        "protocol": "mcu", "strips": 8, "master": True, "globals": True,
+        "device": 0x14, "transport": "network", "default_port": 0,
+        # Bouton global → mode d'encodeur. La convention n'a pas de bouton « trim » : on prend le
+        # bouton d'affectation « piste », le plus proche par l'esprit. À revoir devant l'appareil.
+        "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send"},
+    },
+    # Extension : 8 tranches, ni master ni boutons globaux ; suit les pages de la principale.
+    "extension_8": {
+        "protocol": "mcu", "strips": 8, "master": False, "globals": False,
+        "device": 0x15, "transport": "network", "default_port": 0,
+        "mode_buttons": {},
+    },
+}
+
+DEFAULT_PROFILE = "motor_fader_8"
+PROTOCOLS = ("mcu", "hui")
+
+
+def get(profile_id):
+    return PROFILES.get(profile_id) or PROFILES[DEFAULT_PROFILE]
+
+
+def is_known(profile_id):
+    return profile_id in PROFILES

@@ -1,0 +1,197 @@
+<div id="pupitres-tab-control_surface" style="display:none">
+    <!-- Surfaces de contrôle de la console audio. iPad = référence : toute cible fait 44 px au moins,
+         aucun geste réservé à la souris (pas de survol, pas de glisser), confirmation de suppression
+         DANS la page (le navigateur de l'artefact n'a pas de confirm()). -->
+    <style>
+        #pupitres-tab-control_surface .cs-hit { min-height: 44px; min-width: 44px; }
+        #pupitres-tab-control_surface .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+        #pupitres-tab-control_surface .cs-card { border: 1px solid var(--border); border-radius: var(--radius, 8px); padding: var(--space-3); }
+        #pupitres-tab-control_surface .cs-card h3 { margin: 0 0 var(--space-2); font-size: 1em; }
+        #pupitres-tab-control_surface .cs-line { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 0.9em; padding: 2px 0; }
+        #pupitres-tab-control_surface .cs-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+        #pupitres-tab-control_surface .cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
+        #pupitres-tab-control_surface .cs-grid input, #pupitres-tab-control_surface .cs-grid select { min-height: 44px; width: 100%; box-sizing: border-box; }
+        #pupitres-tab-control_surface .cs-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
+        #pupitres-tab-control_surface .cs-check input { width: 24px; height: 24px; }
+        #pupitres-tab-control_surface .cs-ok { color: var(--status-running-fg, inherit); }
+        #pupitres-tab-control_surface .cs-bad { color: var(--status-stopped-fg, inherit); }
+    </style>
+    <h2>{{ _('service.control_surface.title') }}</h2>
+    <p class="meta">{{ _('service.control_surface.intro') }}</p>
+    <div class="form">
+        <label class="cs-check"><input type="checkbox" id="cs_enabled" onchange="csSetEnabled(this.checked)">
+            <span>{{ _('service.control_surface.enabled') }}</span></label>
+        <p class="meta" id="cs_standby" style="display:none">{{ _('service.control_surface.standby') }}</p>
+        <p class="meta">{{ _('service.control_surface.transport_note') }}</p>
+    </div>
+
+    <h2 style="margin-top:var(--space-5)">{{ _('service.control_surface.surfaces') }}</h2>
+    <div id="cs_cards" class="cs-cards"></div>
+    <button class="btn cs-hit" type="button" onclick="csEdit(null)">{{ _('service.control_surface.add') }}</button>
+
+    <div id="cs_editor" class="form" style="display:none; margin-top:var(--space-4)">
+        <h2 id="cs_editor_title"></h2>
+        <div class="cs-grid">
+            <div class="field"><label for="cs_f_name">{{ _('service.control_surface.f_name') }}</label>
+                <input type="text" id="cs_f_name" maxlength="64"></div>
+            <div class="field"><label for="cs_f_profile">{{ _('service.control_surface.f_profile') }}</label>
+                <select id="cs_f_profile"></select></div>
+            <div class="field"><label for="cs_f_host">{{ _('service.control_surface.f_host') }}</label>
+                <input type="text" id="cs_f_host" inputmode="url" autocapitalize="off" autocorrect="off"></div>
+            <div class="field"><label for="cs_f_port">{{ _('service.control_surface.f_port') }}</label>
+                <input type="number" id="cs_f_port" min="0" max="65535" inputmode="numeric"></div>
+            <div class="field"><label for="cs_f_console">{{ _('service.control_surface.f_console') }}</label>
+                <select id="cs_f_console" onchange="csFillListens()"></select></div>
+            <div class="field"><label for="cs_f_operator">{{ _('service.control_surface.f_operator') }}</label>
+                <select id="cs_f_operator"></select></div>
+            <div class="field"><label for="cs_f_listen">{{ _('service.control_surface.f_listen') }}</label>
+                <select id="cs_f_listen"></select></div>
+            <div class="field"><label for="cs_f_order">{{ _('service.control_surface.f_order') }}</label>
+                <input type="number" id="cs_f_order" min="0" inputmode="numeric"></div>
+            <div class="field"><label for="cs_f_start">{{ _('service.control_surface.f_start_page') }}</label>
+                <input type="number" id="cs_f_start" min="1" inputmode="numeric"></div>
+        </div>
+        <p class="meta">{{ _('service.control_surface.order_help') }}</p>
+        <label class="cs-check"><input type="checkbox" id="cs_f_enabled">
+            <span>{{ _('service.control_surface.f_enabled') }}</span></label>
+        <div class="cs-actions">
+            <button class="btn btn-green cs-hit" type="button" onclick="csSave()">{{ _('service.control_surface.save') }}</button>
+            <button class="btn cs-hit" type="button" onclick="csCancel()">{{ _('service.control_surface.cancel') }}</button>
+            <span id="cs_editor_err" class="meta cs-bad" style="align-self:center"></span>
+        </div>
+    </div>
+<script>
+(function () {
+  const P = 'service.control_surface.';
+  const T = (k) => (typeof window.t === 'function' ? window.t(P + k) : P + k);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let OPTS = null, ROWS = [], EDIT = null, ARMED = null, timer = null;
+
+  async function getJSON(url) {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  async function send(method, url, body) {
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const b = await r.json().catch(() => ({}));
+    return { ok: r.ok, body: b };
+  }
+  const consoleLabel = (ref) => { const c = ((OPTS && OPTS.consoles) || []).find((x) => x.ref === ref); return c ? c.label : (ref || T('none')); };
+  const userLabel = (id) => { const u = ((OPTS && OPTS.users) || []).find((x) => String(x.id) === String(id)); return u ? u.label : (id == null ? T('none') : '#' + id); };
+  const stateClass = (st) => (st === 'connected' ? 'cs-ok' : (st === 'stopped' ? '' : 'cs-bad'));
+
+  function line(k, v, cls) { return '<div class="cs-line"><span class="meta">' + esc(k) + '</span><span class="' + (cls || '') + '">' + esc(v) + '</span></div>'; }
+  function paint() {
+    const host = $('cs_cards');
+    if (!host) return;
+    if (!ROWS.length) { host.innerHTML = '<p class="meta">' + esc(T('empty')) + '</p>'; return; }
+    host.innerHTML = ROWS.map((s) => {
+      const lv = s.live || {}, st = lv.state || 'stopped';
+      const armed = ARMED === s.id;
+      return '<div class="cs-card"><h3>' + esc('n° ' + s.slot + ' · ' + s.name) + '</h3>'
+        + line(T('f_state'), T('state.' + st) + (lv.error ? ' (' + lv.error + ')' : ''), stateClass(st))
+        + line(T('f_profile'), T('profile.' + s.profile))
+        + line(T('f_console'), consoleLabel(s.console))
+        + line(T('f_operator'), userLabel(s.operator_id))
+        + line(T('page'), (lv.page != null ? lv.page : (s.start_page || 1)) + ' · ' + T('mode.' + (lv.mode || 'pan')))
+        + (lv.read_only && st === 'connected' ? line('', T('read_only'), 'cs-bad') : '')
+        + (s.enabled ? '' : line('', T('disabled'), 'meta'))
+        + '<div class="cs-actions">'
+        + '<button class="btn cs-hit" type="button" data-cs-edit="' + esc(s.id) + '">' + esc(T('edit')) + '</button>'
+        + (armed
+          ? '<button class="btn btn-red cs-hit" type="button" data-cs-del="' + esc(s.id) + '">' + esc(T('delete_confirm')) + '</button>'
+            + '<button class="btn cs-hit" type="button" data-cs-disarm="1">' + esc(T('cancel')) + '</button>'
+          : '<button class="btn cs-hit" type="button" data-cs-arm="' + esc(s.id) + '">' + esc(T('delete')) + '</button>')
+        + '</div></div>';
+    }).join('');
+  }
+
+  async function refresh() {
+    try {
+      const st = await getJSON('/api/control_surface/status');
+      ROWS = st.surfaces || [];
+      $('cs_enabled').checked = !!st.enabled;
+      $('cs_standby').style.display = st.active ? 'none' : '';
+      paint();
+    } catch (e) { /* retried at the next tick */ }
+  }
+  async function loadOptions() {
+    if (OPTS) return OPTS;
+    try { OPTS = await getJSON('/api/control_surface/options'); } catch (e) { OPTS = { profiles: [], consoles: [], users: [] }; }
+    return OPTS;
+  }
+  function fillSelect(sel, items, value) {
+    sel.innerHTML = items.map((o) => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
+    sel.value = value == null ? '' : String(value);
+    if (sel.value !== String(value == null ? '' : value) && items.length) sel.value = items[0].value;
+  }
+  window.csFillListens = function () {
+    const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value);
+    fillSelect($('cs_f_listen'), [{ value: '', label: T('f_listen_first') }].concat(((c && c.listens) || []).map((b) => ({ value: b.id, label: b.label }))),
+      EDIT ? EDIT.listen_bus : '');
+  };
+  window.csEdit = async function (id) {
+    await loadOptions();
+    EDIT = id ? Object.assign({}, ROWS.find((x) => x.id === id) || {}) : { enabled: true, order: 1, start_page: 1, port: 0 };
+    $('cs_editor_title').textContent = id ? T('edit_title') : T('add_title');
+    $('cs_f_name').value = EDIT.name || '';
+    $('cs_f_host').value = EDIT.host || '';
+    $('cs_f_port').value = EDIT.port || 0;
+    $('cs_f_order').value = EDIT.order == null ? 1 : EDIT.order;
+    $('cs_f_start').value = EDIT.start_page || 1;
+    $('cs_f_enabled').checked = EDIT.enabled !== false;
+    fillSelect($('cs_f_profile'), (OPTS.profiles || []).map((p) => ({ value: p.id, label: T('profile.' + p.id) })), EDIT.profile);
+    fillSelect($('cs_f_console'), [{ value: '', label: T('none') }].concat((OPTS.consoles || []).map((c) => ({ value: c.ref, label: c.label }))), EDIT.console || '');
+    fillSelect($('cs_f_operator'), [{ value: '', label: T('none') }].concat((OPTS.users || []).map((u) => ({ value: String(u.id), label: u.label }))), EDIT.operator_id == null ? '' : EDIT.operator_id);
+    window.csFillListens();
+    $('cs_editor_err').textContent = '';
+    $('cs_editor').style.display = '';
+    $('cs_f_name').focus();
+  };
+  window.csCancel = function () { EDIT = null; $('cs_editor').style.display = 'none'; };
+  window.csSave = async function () {
+    const body = {
+      name: $('cs_f_name').value, host: $('cs_f_host').value, port: Number($('cs_f_port').value || 0),
+      profile: $('cs_f_profile').value, console: $('cs_f_console').value,
+      operator_id: $('cs_f_operator').value === '' ? null : Number($('cs_f_operator').value),
+      listen_bus: $('cs_f_listen').value, order: Number($('cs_f_order').value || 0),
+      start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked,
+    };
+    const r = EDIT && EDIT.id ? await send('PUT', '/api/control_surface/surfaces/' + encodeURIComponent(EDIT.id), body)
+      : await send('POST', '/api/control_surface/surfaces', body);
+    if (!r.ok) { $('cs_editor_err').textContent = T('err.' + (r.body.error_code || r.body.error || 'unknown')); return; }
+    window.csCancel();
+    refresh();
+  };
+  window.csSetEnabled = async function (on) { await send('POST', '/api/control_surface/enabled', { enabled: !!on }); refresh(); };
+
+  // Délégation : un seul écouteur, des cibles à 44 px — tap et clic, même chemin.
+  $('cs_cards').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.csEdit) return window.csEdit(b.dataset.csEdit);
+    if (b.dataset.csArm) { ARMED = b.dataset.csArm; return paint(); }
+    if (b.dataset.csDisarm) { ARMED = null; return paint(); }
+    if (b.dataset.csDel) {
+      ARMED = null;
+      await send('DELETE', '/api/control_surface/surfaces/' + encodeURIComponent(b.dataset.csDel));
+      refresh();
+    }
+  });
+
+  // Rafraîchi tant que l'onglet est VISIBLE (le sélecteur de sous-onglets du cœur ne connaît pas ce
+  // service : on regarde soi-même si l'on est affiché, plutôt que d'interroger en permanence).
+  const panel = $('pupitres-tab-control_surface');
+  let wasVisible = false, tick = 0;
+  timer = setInterval(() => {
+    const vis = !!(panel && panel.offsetParent !== null);
+    if (vis && !wasVisible) { OPTS = null; refresh(); tick = 0; }
+    else if (vis && ++tick % 3 === 0) refresh();
+    wasVisible = vis;
+  }, 1000);
+  if (panel && panel.offsetParent !== null) refresh();
+})();
+</script>
+</div>
