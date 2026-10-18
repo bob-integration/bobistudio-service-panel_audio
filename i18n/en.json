@@ -40,6 +40,7 @@
   "service.control_surface.state.protocol_not_implemented": "Protocol not supported yet",
   "service.control_surface.state.unreachable": "Surface unreachable",
   "service.control_surface.state.console_offline": "Console offline",
+  "service.control_surface.state.console_not_set": "No console selected",
   "service.control_surface.state.no_operator": "No operator attached",
   "service.control_surface.state.connected": "Connected",
   "service.control_surface.profile.motor_fader_8": "8 motorised fader surface (MCU)",
@@ -68,5 +69,10 @@
   "service.control_surface.f_linked": "Linked to its neighbours",
   "service.control_surface.linked": "Linked (consecutive banks)",
   "service.control_surface.independent": "Independent",
-  "service.control_surface.linked_help": "Linked: the surface extends the other linked surfaces of the same operator on the same console (consecutive banks, same page, same encoder mode, the first one's arrangement). Independent: its own page, mode and arrangement."
+  "service.control_surface.linked_help": "Linked: the surface extends the other linked surfaces of the same operator on the same console (consecutive banks, same page, same encoder mode, the first one's arrangement). Independent: its own page, mode and arrangement.",
+  "service.control_surface.lcd.product": "Control surfaces",
+  "service.control_surface.lcd.console_not_set": "Select a console to control in the Bobi.Studio settings",
+  "service.control_surface.lcd.no_operator": "Attach an operator to this surface in the Bobi.Studio settings",
+  "service.control_surface.lcd.console_offline": "Console offline: waiting for it to come into service",
+  "service.control_surface.lcd.waiting": "Waiting for the console"
 }

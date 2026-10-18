@@ -20,7 +20,9 @@ Une passe :
   5. mesures (/meters, page affichée seulement), envoyées quand `seq` change ;
   6. rendu : ce qui a changé part vers la surface.
 """
+import json
 import logging
+import os
 import threading
 import time
 
@@ -46,6 +48,7 @@ ST_NO_TRANSPORT = "transport_unavailable"
 ST_NO_PROTOCOL = "protocol_not_implemented"
 ST_UNREACHABLE = "unreachable"
 ST_NO_CONSOLE = "console_offline"
+ST_NO_CONSOLE_SET = "console_not_set"
 ST_NO_OPERATOR = "no_operator"
 ST_CONNECTED = "connected"
 
@@ -89,6 +92,21 @@ class Groups:
     def reset(self):
         with self.lock:
             self.g.clear()
+
+
+def _service_version():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json")) as f:
+            return str(json.load(f).get("version") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+SERVICE_VERSION = _service_version()
+
+# Écran d'attente : ligne 2 selon l'état (clés i18n `service.control_surface.lcd.<code>`).
+WAIT_MESSAGES = {ST_NO_OPERATOR: "no_operator", ST_NO_CONSOLE_SET: "console_not_set", ST_NO_CONSOLE: "console_offline"}
+DATE_FORMATS = {"fr": "%d/%m/%Y", "en": "%Y-%m-%d"}
 
 
 class Session:
@@ -207,6 +225,7 @@ class Session:
                         out += self.adapter.meter_messages(peaks)
                 except Exception as e:
                     log.debug("ControlSurface[%s]: meters: %s", self.cfg.get("id"), e)
+        self._update_waiting()
         out = self.adapter.render() + out
         if out:
             try:
@@ -214,6 +233,21 @@ class Session:
                 self.tx += len(out)
             except TransportError as e:
                 return self._drop_transport(str(e))
+
+    def _update_waiting(self):
+        """Écran d'attente tant qu'aucune console n'est en service ; None dès qu'elle l'est."""
+        if self.client is not None:
+            self.adapter.waiting = None
+            return
+        code = WAIT_MESSAGES.get(self.state, "waiting")      # transport rouvert, console pas encore revue
+        lang = self.world.lang(self.user)
+        t = time.localtime(self.world.wallclock())
+        date = time.strftime(DATE_FORMATS.get(lang, DATE_FORMATS["en"]), t)
+        hms = time.strftime("%H:%M:%S", t)
+        top = "Bobi.Studio  -  %s %s  -  %s  %s" % (
+            self.world.text("lcd.product", lang), SERVICE_VERSION, date, hms)
+        self.adapter.waiting = {"top": top, "bottom": self.world.text("lcd." + code, lang),
+                                "clock": " %s%s%s" % (hms[0:2], hms[3:5], hms[6:8])}
 
     def _ensure_transport(self, now):
         if self.transport is not None and self.transport.is_open():
@@ -256,12 +290,13 @@ class Session:
         self.next_rights = now + RETRY_S
         self.user = self.world.user(self.cfg.get("operator_id"))
         if not self.user:
-            self.adapter.connected_text = "NO OPERATOR"
             self._set_state(ST_NO_OPERATOR, str(self.cfg.get("operator_id") or ""))
+            return
+        if not self.cfg.get("console"):
+            self._set_state(ST_NO_CONSOLE_SET)
             return
         c = self.world.resolve(self.cfg.get("console"))
         if not c:
-            self.adapter.connected_text = "CONSOLE OFFLINE"
             self._set_state(ST_NO_CONSOLE, str(self.cfg.get("console") or ""))
             return
         self.console = c
@@ -272,7 +307,6 @@ class Session:
         except Exception as e:
             self._lose_console(str(e))
             return
-        self.adapter.connected_text = ""
         self._set_state(ST_CONNECTED)
 
     def _refresh_rights(self):
@@ -322,7 +356,6 @@ class Session:
         self.client = None
         self.meters = None
         self.console = None
-        self.adapter.connected_text = "CONSOLE OFFLINE"
         self.next_rights = self.world.now() + RETRY_S
         self._set_state(ST_NO_CONSOLE, err)
 
@@ -384,6 +417,25 @@ class RealWorld:
 
     def now(self):
         return time.monotonic()
+
+    def wallclock(self):
+        return time.time()
+
+    def lang(self, user):
+        """Langue des écrans : celle de l'opérateur, sinon celle de l'interface par défaut."""
+        from app import i18n
+        if (user or {}).get("lang") in i18n.LANG_CODES:
+            return user["lang"]
+        try:
+            from app import settings as st
+            g = st.get("ui_lang_default")
+        except Exception:
+            g = None
+        return g if g in i18n.LANG_CODES else i18n.DEFAULT_LANG
+
+    def text(self, key, lang):
+        from app import i18n
+        return i18n.t("service.control_surface." + key, lang)
 
     def transport(self, cfg, profile):
         from . import transport

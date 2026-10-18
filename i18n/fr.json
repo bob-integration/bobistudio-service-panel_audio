@@ -40,6 +40,7 @@
   "service.control_surface.state.protocol_not_implemented": "Protocole pas encore pris en charge",
   "service.control_surface.state.unreachable": "Surface injoignable",
   "service.control_surface.state.console_offline": "Console hors ligne",
+  "service.control_surface.state.console_not_set": "Aucune console choisie",
   "service.control_surface.state.no_operator": "Aucun opérateur rattaché",
   "service.control_surface.state.connected": "Connectée",
   "service.control_surface.profile.motor_fader_8": "Surface 8 faders motorisés (MCU)",
@@ -68,5 +69,10 @@
   "service.control_surface.f_linked": "Liée à ses voisines",
   "service.control_surface.linked": "Liée (banques consécutives)",
   "service.control_surface.independent": "Indépendante",
-  "service.control_surface.linked_help": "Liée : la surface prolonge les autres surfaces liées du même opérateur sur la même console (banques consécutives, même page, même mode d'encodeur, répartition de la première). Indépendante : sa page, son mode et sa répartition à elle."
+  "service.control_surface.linked_help": "Liée : la surface prolonge les autres surfaces liées du même opérateur sur la même console (banques consécutives, même page, même mode d'encodeur, répartition de la première). Indépendante : sa page, son mode et sa répartition à elle.",
+  "service.control_surface.lcd.product": "Surfaces de contrôle",
+  "service.control_surface.lcd.console_not_set": "Configurez une console à piloter dans les réglages de Bobi.Studio",
+  "service.control_surface.lcd.no_operator": "Rattachez un opérateur à cette surface dans les réglages de Bobi.Studio",
+  "service.control_surface.lcd.console_offline": "Console hors ligne : en attente de sa mise en service",
+  "service.control_surface.lcd.waiting": "En attente de la console"
 }

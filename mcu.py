@@ -31,6 +31,9 @@ Messages (voie MIDI = numéro de tranche 0..7, 8 = master) :
   Écran (sortie)          SysEx F0 00 00 66 <appareil> 12 <position> <ASCII…> F7
                           2 lignes × 56 caractères ; position 0..111 (ligne 2 = 56) ;
                           appareil 0x14 = surface principale, 0x15 = extension.
+  Afficheur de temps      CC          B0 <0x40 + chiffre> <caractère>     10 chiffres à 7 segments, chiffre 0 =
+  (principale seule)                  le plus à DROITE ; caractère 0x30..0x39 = chiffre, 0x20 = vide,
+                                      +0x40 = point allumé. Groupes de 3-2-2-3 chiffres.
 """
 
 # ─── Constantes de la convention ──────────────────────────────────────────────────────────────
@@ -86,6 +89,8 @@ NOTE_VIEW_BUSES = 0x43
 
 CC_VPOT = 0x10                          # rotation : 0x10 + voie
 CC_VPOT_RING = 0x30                     # couronne : 0x30 + voie
+CC_TIMECODE = 0x40                      # afficheur de temps : 0x40 + chiffre (0 = le plus à droite)
+TIMECODE_DIGITS = 10
 
 LED_OFF, LED_BLINK, LED_ON = 0x00, 0x01, 0x7F
 
@@ -202,6 +207,32 @@ def encode_lcd_strip(channel, row, text, device=DEVICE_MAIN):
     if row not in (0, 1):
         raise ValueError("lcd row: 0 or 1")
     return encode_lcd(lcd_cell(text), row * LCD_COLS + channel * LCD_CELL, device)
+
+
+def encode_timecode(text):
+    """Afficheur de temps (10 chiffres à 7 segments) : `text` lu de GAUCHE à droite, complété par des
+    blancs à droite. Un « . » allume le point du chiffre qui le précède. Seuls chiffres et blancs
+    s'affichent proprement ; le reste devient un blanc. Renvoie 10 messages, du chiffre de gauche au
+    chiffre de droite."""
+    digits = []
+    for c in str(text or ""):
+        if c == "." and digits:
+            digits[-1] |= 0x40
+        else:
+            digits.append(ord(c) if "0" <= c <= "9" else 0x20)
+    digits = (digits + [0x20] * TIMECODE_DIGITS)[:TIMECODE_DIGITS]
+    return [bytes((CONTROL_CHANGE, CC_TIMECODE + (TIMECODE_DIGITS - 1 - i), v)) for i, v in enumerate(digits)]
+
+
+def marquee(text, phase, width=LCD_COLS, gap=8):
+    """Une ligne d'écran : `text` centré s'il tient, sinon défilant (un caractère par `phase`), en boucle
+    avec `gap` blancs entre la fin et la reprise."""
+    t = lcd_text(text)
+    if len(t) <= width:
+        return t.center(width)
+    loop = t + " " * gap
+    k = int(phase) % len(loop)
+    return (loop[k:] + loop[:k] + loop)[:width]
 
 
 # ─── Décodage (surface → orchestrateur) ───────────────────────────────────────────────────────

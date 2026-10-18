@@ -1,7 +1,11 @@
 {
-  "version": "0.1.3",
-  "published_at": "2026-10-17",
+  "version": "0.1.4",
+  "published_at": "2026-10-18",
   "changes": {
+    "Nouveautés (0.1.4)": [
+      "Écran d'attente : liaison établie mais aucune console en service. Ligne 1 défilante (Bobi.Studio, version du service, date et heure), ligne 2 = quoi faire (« Configurez une console à piloter dans les réglages de Bobi.Studio », opérateur à rattacher, console hors ligne), dans la langue de l'opérateur ; heure sur l'afficheur de temps de la surface principale. Moteurs garés, LED, couronnes et vu-mètres éteints.",
+      "Nouvel état « Aucune console choisie », distinct de « Console hors ligne »."
+    ],
     "Nouveautés (0.1.3)": [
       "Fader fixe réglé sur la SURFACE, plus dans la répartition (décision de l'exploitant) : rien, PGM (par défaut), le monitoring de l'opérateur (suit son changement), un bus ou un VCA ; indépendant de la page. Introuvable sur la console : fader inerte et signalé sur la carte. Le `master` d'une répartition ancienne n'est plus lu.",
       "Emplacements vides d'une répartition (console 0.4.83) : une voie libre à sa place — inerte, écran vide."

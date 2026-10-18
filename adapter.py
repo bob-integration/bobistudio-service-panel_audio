@@ -41,6 +41,11 @@ console), couronne, LED et vu-mètre éteints, gestes ignorés. Le proxy reste j
 PFL UN PAR UN (`soloApply` de control.js) : allumer le PFL d'une voie dans un monitoring éteint les autres
 PFL DE CE MONITORING (et de lui seul) ; l'éteindre n'éteint qu'elle.
 
+ÉCRAN D'ATTENTE (demande de l'exploitant, 2026-10-18) : liaison établie mais aucune console en service
+(pas d'opérateur, pas de console choisie, console hors ligne). Les écrans font défiler le produit, la version
+du service, la date et l'heure — la preuve que la liaison vit — et disent quoi faire ; l'horloge s'affiche
+aussi sur l'afficheur de temps. Le reste est garé (cf. `_render_waiting`).
+
 Retour moteur : tant qu'un fader est TOUCHÉ, on ne lui renvoie AUCUNE position ; au relâcher, on renvoie la
 valeur de la console, même inchangée. Un mouvement reçu sans toucher vaut toucher pendant IMPLICIT_TOUCH_S.
 
@@ -60,6 +65,7 @@ TRIM_MIN_DB, TRIM_MAX_DB = -24.0, 24.0      # SP_TRIM de l'interface
 SEND_STEP = 0.01                # fraction de course de la loi de fader, par cran
 SEND_MAX_DB = 10.0              # SP_SEND
 IMPLICIT_TOUCH_S = 0.5
+WAIT_SCROLL_S = 0.25            # écran d'attente : un caractère de défilement tous les quarts de seconde
 NEG_INF = float("-inf")
 _NO_REV = object()
 
@@ -175,7 +181,9 @@ class Adapter:
         self.touched = set()
         self.implicit = {}          # voie → échéance du toucher implicite
         self.sent = {}              # clé → derniers octets envoyés (on n'envoie que ce qui change)
-        self.connected_text = ""    # message plein écran (console hors ligne…), "" = normal
+        # ÉCRAN D'ATTENTE (aucune console en service) : {"top", "bottom", "clock"} ou None = normal.
+        # Rempli par la session ; c'est lui qui montre que la LIAISON est établie (cf. render).
+        self.waiting = None
         self.version = None
         self.rev = _NO_REV
 
@@ -556,14 +564,13 @@ class Adapter:
         """Messages MIDI à envoyer pour que la surface reflète l'état (seulement ce qui a changé).
         Une voie vide ou INERTE (non opérable) : moteur en bas, écran vide, couronne et LED éteintes."""
         out = []
-        if self.connected_text:
-            text = mcu.lcd_text(self.connected_text)[:mcu.LCD_COLS].ljust(mcu.LCD_COLS)
-            self._put(out, ("lcd", "banner"), mcu.encode_lcd(text + " " * mcu.LCD_COLS, 0, self.device))
-            for ch in range(self.n):
-                self.sent.pop(("lcd", 0, ch), None)
-                self.sent.pop(("lcd", 1, ch), None)
-            return out
-        self.sent.pop(("lcd", "banner"), None)
+        if self.waiting is not None:
+            return self._render_waiting(out)
+        for k in [k for k in self.sent if k[0] in ("wait", "meter")]:
+            self.sent.pop(k)
+        if self.has_globals:
+            for i, m in enumerate(mcu.encode_timecode("")):
+                self._put(out, ("tc", i), m)
         for ch in range(self.n):
             sid = self.active_at(ch)
             it = self.items.get(sid) or {}
@@ -582,6 +589,33 @@ class Adapter:
         if self.has_globals:
             for btn, mode in self.mode_buttons.items():
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], self.mode == mode))
+        return out
+
+    def _render_waiting(self, out):
+        """Écran d'attente : la liaison est établie, aucune console n'est en service. Ligne 1 défilante
+        (produit, version, date et heure), ligne 2 = ce qu'il faut faire ; horloge sur l'afficheur de
+        temps de la principale. Tout le reste est GARÉ : moteurs en bas, couronnes, LED et vu-mètres
+        éteints — une surface qui garde les positions d'une console perdue ment sur l'état du mix."""
+        w = self.waiting
+        phase = self.now() / WAIT_SCROLL_S
+        lines = mcu.marquee(w.get("top", ""), phase) + mcu.marquee(w.get("bottom", ""), phase)
+        self._put(out, ("wait", "lcd"), mcu.encode_lcd(lines, 0, self.device))
+        for ch in range(self.n):
+            self.sent.pop(("lcd", 0, ch), None)
+            self.sent.pop(("lcd", 1, ch), None)
+            if not self.motor_suppressed(ch):
+                self._put(out, ("fader", ch), mcu.encode_fader(ch, 0))
+            self._put(out, ("ring", ch), mcu.encode_ring(ch, 0))
+            self._put(out, ("led", "solo", ch), mcu.encode_led(mcu.strip_note("solo", ch), False))
+            self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), False))
+            self._put(out, ("meter", ch), mcu.encode_meter(ch, 0))
+        if self.has_master and not self.motor_suppressed(mcu.MASTER_CHANNEL):
+            self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, 0))
+        if self.has_globals:
+            for btn in self.mode_buttons:
+                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], False))
+            for i, m in enumerate(mcu.encode_timecode(w.get("clock") or "")):
+                self._put(out, ("tc", i), m)
         return out
 
     def meter_messages(self, peaks):
