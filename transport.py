@@ -7,18 +7,23 @@
 
 Seule l'INTERFACE est livrée, plus un transport FACTICE pour les tests.
 
-★ AUCUN TRANSPORT RÉSEAU ICI, ET C'EST VOULU (2026-10-17). La surface visée parle MIDI sur Ethernet,
-mais on ignore encore COMMENT : RTP-MIDI (RFC 6295 : session, deux ports UDP, horloge de synchro) ou
-un mode réseau natif de l'appareil. Écrire l'un des deux sans l'avoir mesuré, c'est écrire un
-transport qui se connecte à rien et ne le dit pas. Le jour où l'appareil arrive :
-  1. tools/bancs/control_surface_capture.py en relais → on SAIT ce qui passe sur le fil ;
-  2. on écrit le transport contre cette capture, ici, en sous-classe de `Transport` ;
-  3. on l'inscrit dans `TRANSPORTS` sous le nom que le profil réclame.
-Tant que ce n'est pas fait, une surface activée affiche « transport non disponible » (et pas
-« connectée »).
+★ TRANSPORT RÉSEAU MESURÉ SUR L'APPAREIL (2026-10-19, surface 8 faders motorisés en mode réseau natif) :
+  - UDP, port 10111 des DEUX côtés ; la surface est réglée sur l'adresse du contrôleur et lui envoie
+    toutes les 2 s un appel `F0 00 20 32 58 54 00 F7` ;
+  - le contrôleur répond par l'interrogation de la convention `F0 00 00 66 14 00 F7` (appareil 0x14 ;
+    avec 0x58, l'identifiant que la surface annonce, elle cesse de répondre) ; elle renvoie à chaque
+    fois `F0 00 00 66 58 01 <série 7> <défi 4> F7` — aucune réponse de connexion n'est exigée ;
+  - ensuite, du MCU standard dans les deux sens (faders en pitch-bend 14 bits, toucher 0x68+, boutons,
+    encodeurs CC 0x10+) : mcu.decode s'applique tel quel.
+  Plusieurs surfaces partagent le port 10111 : UN socket par processus, aiguillé par adresse source.
 """
 import collections
+import logging
+import socket
 import threading
+import time
+
+log = logging.getLogger(__name__)
 
 
 class TransportError(Exception):
@@ -109,9 +114,170 @@ class FakeTransport(Transport):
         return out
 
 
-# Transports disponibles, par nom (cf. profils). VIDE en production tant que le transport réel n'est
-# pas mesuré : c'est ce vide qui fait afficher « transport non disponible ».
-TRANSPORTS = {}
+NET_PORT = 10111                         # mesuré : la surface émet de 10111 vers 10111
+HEARTBEAT_S = 2.0                        # rythme de l'appel de la surface, repris tel quel
+SILENT_S = 7.0                           # plus de trois appels manqués : liaison rompue
+OPEN_WAIT_S = 2.5                        # le premier appel arrive en 2 s au plus
+HOST_QUERY = bytes([0xF0, 0x00, 0x00, 0x66, 0x14, 0x00, 0xF7])
+DEVICE_PROBE = bytes([0xF0, 0x00, 0x20, 0x32, 0x58, 0x54, 0x00, 0xF7])
+
+
+def _link_level(msg):
+    """Messages de tenue de liaison (appel, réponse à l'interrogation) : comptés, jamais décodés."""
+    return msg == DEVICE_PROBE or (len(msg) > 6 and msg[:4] == HOST_QUERY[:4] and msg[5] == 0x01)
+
+
+class _UdpHub:
+    """Le socket UDP partagé (port 10111) et l'aiguillage des datagrammes par adresse source."""
+
+    def __init__(self, port):
+        self.port = port
+        self.lock = threading.Lock()
+        self.peers = {}                  # ip → NetworkTransport
+        self.sock = None
+        self.error = None
+
+    def attach(self, t):
+        with self.lock:
+            if self.sock is None:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    s.bind(("0.0.0.0", self.port))
+                except OSError as e:
+                    s.close()
+                    raise TransportError("cannot listen on UDP %d: %s" % (self.port, e))
+                self.sock = s
+                threading.Thread(target=self._rx, daemon=True, name="control-surface-udp").start()
+            if self.peers.get(t.ip) not in (None, t):
+                raise TransportError("another surface is already declared at %s" % t.ip)
+            self.peers[t.ip] = t
+
+    def detach(self, t):
+        with self.lock:
+            if self.peers.get(t.ip) is t:
+                del self.peers[t.ip]
+
+    def sendto(self, data, addr):
+        try:
+            self.sock.sendto(data, addr)
+        except OSError as e:
+            raise TransportError("send to %s: %s" % (addr[0], e))
+
+    def _rx(self):
+        while True:
+            try:
+                data, addr = self.sock.recvfrom(65535)
+            except OSError as e:
+                log.error("ControlSurface: UDP listener stopped: %s", e)
+                self.error = str(e)
+                return
+            t = self.peers.get(addr[0])
+            if t is not None:
+                t._datagram(data)
+
+
+_HUBS = {}
+_HUBS_LOCK = threading.Lock()
+
+
+def _hub(port):
+    with _HUBS_LOCK:
+        return _HUBS.setdefault(port, _UdpHub(port))
+
+
+class NetworkTransport(Transport):
+    """Mode réseau natif de la surface (mesuré, cf. en-tête) : UDP 10111, appel / interrogation toutes
+    les 2 s, MCU dans les datagrammes. `port` = port de la surface (0 = 10111)."""
+
+    name = "network"
+
+    def __init__(self, host, port=None):
+        self.host = str(host or "")
+        self.ip = None                       # résolu à l'ouverture : une adresse fausse = « injoignable »
+        self.port = int(port or 0) or NET_PORT
+        self.hub = _hub(NET_PORT)
+        self._inbox = collections.deque()
+        self._cv = threading.Condition()
+        self._parser = None
+        self._open = False
+        self.last_heard = None
+        self.last_query = 0.0
+        self.link_msgs = 0
+
+    def _datagram(self, data):
+        with self._cv:
+            self.last_heard = time.monotonic()
+            for m in self._parser.feed(data):
+                if _link_level(m):
+                    self.link_msgs += 1
+                else:
+                    self._inbox.append(m)
+            self._cv.notify_all()
+
+    def _query(self, force=False):
+        now = time.monotonic()
+        if force or now - self.last_query >= HEARTBEAT_S:
+            self.last_query = now
+            self.hub.sendto(HOST_QUERY, (self.ip, self.port))
+
+    def _check_alive(self):
+        if self.last_heard is None or time.monotonic() - self.last_heard > SILENT_S:
+            self._open = False
+            raise TransportError("surface %s silent for %.0f s" % (self.ip, SILENT_S))
+
+    def open(self):
+        from .mcu import MidiParser
+        self._parser = MidiParser()
+        if not self.host:
+            raise TransportError("no address")
+        try:
+            self.ip = socket.gethostbyname(self.host)
+        except OSError as e:
+            raise TransportError("address %s: %s" % (self.host, e))
+        self.last_heard = None
+        self.hub.attach(self)
+        self._query(force=True)
+        with self._cv:
+            end = time.monotonic() + OPEN_WAIT_S
+            while self.last_heard is None or time.monotonic() - self.last_heard > SILENT_S:
+                left = end - time.monotonic()
+                if left <= 0:
+                    self.hub.detach(self)
+                    raise TransportError("no answer from %s on UDP %d (is the surface set to this "
+                                         "controller's address?)" % (self.ip, self.port))
+                self._cv.wait(left)
+        self._open = True
+
+    def close(self):
+        self._open = False
+        self.hub.detach(self)
+
+    def is_open(self):
+        return self._open
+
+    def send(self, messages):
+        if not self._open:
+            raise TransportError("link down")
+        self._query()
+        for m in messages:                   # un message par datagramme : seule forme vérifiée sur l'appareil
+            self.hub.sendto(bytes(m), (self.ip, self.port))
+
+    def receive(self, timeout):
+        if not self._open:
+            raise TransportError("link down")
+        self._query()
+        with self._cv:
+            if not self._inbox and timeout:
+                self._cv.wait(timeout)
+            self._check_alive()
+            out = list(self._inbox)
+            self._inbox.clear()
+        return out
+
+
+# Transports disponibles, par nom (cf. profils). « network » : mode réseau natif, mesuré le 2026-10-19.
+TRANSPORTS = {"network": NetworkTransport}
 
 
 def make(name, host, port):

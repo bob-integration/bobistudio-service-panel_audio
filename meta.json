@@ -1,7 +1,12 @@
 {
-  "version": "0.1.4",
-  "published_at": "2026-10-18",
+  "version": "0.1.5",
+  "published_at": "2026-10-19",
   "changes": {
+    "Liaison réseau avec la surface (0.1.5)": [
+      "★ La surface se pilote enfin pour de vrai, en mode réseau natif. Liaison mesurée sur l'appareil : UDP 10111, la surface réglée sur l'adresse du contrôleur.",
+      "Une surface muette est « injoignable », jamais « connectée ». Une surface qui se tait plus de 7 s fait tomber la liaison, qui se rétablit seule quand elle revient.",
+      "Plusieurs surfaces partagent le même port : chacune est reconnue à son adresse."
+    ],
     "Nouveautés (0.1.4)": [
       "Écran d'attente : liaison établie mais aucune console en service. Ligne 1 défilante (Bobi.Studio, version du service, date et heure), ligne 2 = quoi faire (« Configurez une console à piloter dans les réglages de Bobi.Studio », opérateur à rattacher, console hors ligne), dans la langue de l'opérateur ; heure sur l'afficheur de temps de la surface principale. Moteurs garés, LED, couronnes et vu-mètres éteints.",
       "Nouvel état « Aucune console choisie », distinct de « Console hors ligne »."

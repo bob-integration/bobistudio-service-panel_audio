@@ -4,7 +4,7 @@
   "service.control_surface.intro": "Une surface est liée à UNE console et à UN opérateur : elle agit avec ses droits (zones de la console) et son PFL va dans son monitoring. Elle suit une répartition de la console (pages mêlant tranches, bus et VCA), la disposition générale par défaut ; ce que l'opérateur ne peut pas opérer garde sa place, inerte. Les boutons de vue « pistes » / « bus » sautent à la première banque de tranches / de bus.",
   "service.control_surface.enabled": "Service activé",
   "service.control_surface.standby": "Contrôleur de secours : les surfaces ne sont pilotées que par le contrôleur actif.",
-  "service.control_surface.transport_note": "Première version sans matériel : la liaison réseau avec la surface sera écrite après mesure sur l'appareil réel. D'ici là, une surface activée affiche « Transport non disponible ».",
+  "service.control_surface.transport_note": "Liaison réseau : la surface, en mode réseau natif, doit être réglée sur l'adresse de ce contrôleur (UDP 10111). Mesurée sur l'appareil le 19/10/2026.",
   "service.control_surface.surfaces": "Surfaces",
   "service.control_surface.add": "+ Ajouter une surface",
   "service.control_surface.add_title": "Nouvelle surface",

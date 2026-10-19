@@ -4,7 +4,7 @@
   "service.control_surface.intro": "A surface is bound to ONE console and ONE operator: it acts with their rights (console zones) and its PFL goes to their monitoring. It follows a console arrangement (pages mixing strips, buses and VCAs), the general layout by default; what the operator may not operate keeps its place, inert. The “tracks” / “buses” view buttons jump to the first bank of strips / buses.",
   "service.control_surface.enabled": "Service enabled",
   "service.control_surface.standby": "Standby controller: surfaces are only driven by the active controller.",
-  "service.control_surface.transport_note": "First version without hardware: the network link to the surface will be written after measuring the real device. Until then, an enabled surface shows “Transport unavailable”.",
+  "service.control_surface.transport_note": "Network link: the surface, in its native network mode, must be set to this controller's address (UDP 10111). Measured on the device on 2026-10-19.",
   "service.control_surface.surfaces": "Surfaces",
   "service.control_surface.add": "+ Add a surface",
   "service.control_surface.add_title": "New surface",
