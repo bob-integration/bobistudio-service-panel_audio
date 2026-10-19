@@ -209,6 +209,34 @@ def encode_lcd_strip(channel, row, text, device=DEVICE_MAIN):
     return encode_lcd(lcd_cell(text), row * LCD_COLS + channel * LCD_CELL, device)
 
 
+# ── Afficheurs à couleur de fond, un écran par tranche (mode réseau natif, mesuré le 2026-10-19) ──
+# La commande d'écran de la convention (SYSEX_LCD) est IGNORÉE dans ce mode : rien ne s'affiche. Ce qui
+# s'affiche : F0 00 00 66 58 <0x20 + tranche> <couleur (+0x40 = ligne du bas inversée)> <7 car.> <7 car.> F7
+# (forme publiée par un pilote libre, vérifiée sur l'appareil). 7 caractères par ligne, sans séparateur :
+# chaque tranche a son propre écran.
+SCRIBBLE_DEVICE = 0x58
+SCRIBBLE_CELL = 7
+SCRIBBLE_INVERT_BOTTOM = 0x40
+SCRIBBLE_COLORS = {"black": 0, "red": 1, "green": 2, "yellow": 3, "blue": 4, "pink": 5, "cyan": 6, "white": 7}
+# palette FERMÉE de la console → les 7 couleurs de l'écran (pas d'orange, de violet ni de gris)
+CONSOLE_TO_SCRIBBLE = {"red": "red", "orange": "yellow", "yellow": "yellow", "green": "green", "cyan": "cyan",
+                       "blue": "blue", "violet": "pink", "pink": "pink", "gray": "white"}
+
+
+def scribble_color(console_color):
+    """Couleur de fond pour une couleur de la console (None ou inconnue = blanc)."""
+    return SCRIBBLE_COLORS[CONSOLE_TO_SCRIBBLE.get(console_color, "white")]
+
+
+def encode_scribble(channel, top, bottom, color=SCRIBBLE_COLORS["white"], invert_bottom=False):
+    """Écran d'UNE tranche, deux lignes de 7 caractères et sa couleur de fond (0 = éteint)."""
+    _check_channel(channel)
+    c = (int(color) & 0x07) | (SCRIBBLE_INVERT_BOTTOM if invert_bottom else 0)
+    cell = lambda t: lcd_text(t)[:SCRIBBLE_CELL].ljust(SCRIBBLE_CELL)
+    return bytes((SYSEX_START,) + SYSEX_HEADER + (SCRIBBLE_DEVICE, 0x20 + channel, c)
+                 + tuple(ord(x) for x in cell(top) + cell(bottom)) + (SYSEX_END,))
+
+
 def encode_timecode(text):
     """Afficheur de temps (10 chiffres à 7 segments) : `text` lu de GAUCHE à droite, complété par des
     blancs à droite. Un « . » allume le point du chiffre qui le précède. Seuls chiffres et blancs

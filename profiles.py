@@ -19,6 +19,9 @@ PROFILES = {
     "motor_fader_8": {
         "protocol": "mcu", "strips": 8, "master": True, "globals": True,
         "device": 0x14, "transport": "network", "default_port": 0,
+        # Écrans : un par tranche, à couleur de fond (« scribble ») — la commande d'écran de la convention
+        # est ignorée en mode réseau natif (mesuré 2026-10-19). "mcu" = l'écran unique de 2 × 56 caractères.
+        "lcd": "scribble",
         # Bouton global → mode d'encodeur. La convention n'a pas de bouton « trim » : on prend le
         # bouton d'affectation « piste », le plus proche par l'esprit. À revoir devant l'appareil.
         "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send"},
@@ -29,6 +32,7 @@ PROFILES = {
     "extension_8": {
         "protocol": "mcu", "strips": 8, "master": False, "globals": False,
         "device": 0x15, "transport": "network", "default_port": 0,
+        "lcd": "mcu",                  # extension pas encore mesurée sur l'appareil : forme de la convention
         "mode_buttons": {},
         "jump_buttons": {},
     },

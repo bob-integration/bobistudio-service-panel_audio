@@ -155,6 +155,7 @@ class Adapter:
         self.has_master = bool(profile.get("master"))
         self.has_globals = bool(profile.get("globals"))
         self.device = int(profile.get("device", mcu.DEVICE_MAIN))
+        self.scribble = profile.get("lcd") == "scribble"
         self.mode_buttons = dict(profile.get("mode_buttons") or {})
         self.jump_buttons = dict(profile.get("jump_buttons") or {})
         self.now = now
@@ -201,6 +202,7 @@ class Adapter:
                 items[o["id"]] = {
                     "kind": kind, "bus_kind": o.get("kind") if kind == "bus" else None,
                     "label": o.get("short") or o.get("label") or o["id"],
+                    "color": o.get("color"),
                     "fader": fad, "pan": pan, "trim": trim, "mute": mute,
                     "sends": {s.get("bus"): s for s in o.get("sends") or [] if isinstance(s, dict) and s.get("id")},
                 }
@@ -577,8 +579,13 @@ class Adapter:
             if not self.motor_suppressed(ch):
                 v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
-            self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, it.get("label", "") if sid else "", self.device))
-            self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, self._value_text(sid) if sid else "", self.device))
+            if self.scribble:              # écran éteint (noir) pour une voie vide ou inerte
+                self._put(out, ("lcd", "s", ch), mcu.encode_scribble(
+                    ch, it.get("label", "") if sid else "", self._value_text(sid) if sid else "",
+                    mcu.scribble_color(it.get("color")) if sid else mcu.SCRIBBLE_COLORS["black"]))
+            else:
+                self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, it.get("label", "") if sid else "", self.device))
+                self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, self._value_text(sid) if sid else "", self.device))
             self._put(out, ("ring", ch), self._ring(ch, sid))
             self._put(out, ("led", "solo", ch), mcu.encode_led(mcu.strip_note("solo", ch), bool(sid) and self.is_pfl(sid)))
             self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), bool(sid) and self.muted.get(sid, False)))
@@ -599,10 +606,17 @@ class Adapter:
         w = self.waiting
         phase = self.now() / WAIT_SCROLL_S
         lines = mcu.marquee(w.get("top", ""), phase) + mcu.marquee(w.get("bottom", ""), phase)
-        self._put(out, ("wait", "lcd"), mcu.encode_lcd(lines, 0, self.device))
+        if self.scribble:                  # la ligne de 56 découpée en 8 écrans de 7
+            w7 = mcu.SCRIBBLE_CELL
+            for ch in range(self.n):
+                self._put(out, ("wait", "lcd", ch), mcu.encode_scribble(
+                    ch, lines[ch * w7:(ch + 1) * w7], lines[mcu.LCD_COLS + ch * w7:mcu.LCD_COLS + (ch + 1) * w7]))
+        else:
+            self._put(out, ("wait", "lcd"), mcu.encode_lcd(lines, 0, self.device))
         for ch in range(self.n):
             self.sent.pop(("lcd", 0, ch), None)
             self.sent.pop(("lcd", 1, ch), None)
+            self.sent.pop(("lcd", "s", ch), None)
             if not self.motor_suppressed(ch):
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, 0))
             self._put(out, ("ring", ch), mcu.encode_ring(ch, 0))

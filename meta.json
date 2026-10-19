@@ -1,7 +1,12 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "published_at": "2026-10-19",
   "changes": {
+    "Écrans des tranches (0.1.6)": [
+      "★ Les écrans de la surface affichent enfin le nom de chaque tranche (en haut) et sa valeur (en bas). Le fond prend la couleur de la tranche dans la console, blanc si elle n'en a pas. L'écran d'une voie vide ou inerte est éteint.",
+      "En mode réseau natif, la surface ignore la commande d'écran de la convention. Elle reçoit donc un écran par tranche, de 7 caractères par ligne (forme vérifiée sur l'appareil).",
+      "L'écran d'attente défile sur les huit écrans."
+    ],
     "Liaison réseau avec la surface (0.1.5)": [
       "★ La surface se pilote enfin pour de vrai, en mode réseau natif. Liaison mesurée sur l'appareil : UDP 10111, la surface réglée sur l'adresse du contrôleur.",
       "Une surface muette est « injoignable », jamais « connectée ». Une surface qui se tait plus de 7 s fait tomber la liaison, qui se rétablit seule quand elle revient.",
