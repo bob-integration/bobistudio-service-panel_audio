@@ -137,6 +137,7 @@ class Session:
         self.next_try = 0.0
         self.next_faders = self.next_meters = self.next_rights = 0.0
         self.meter_seq = None
+        self.sel_seq = None
         self.doc_dirty = False
         self.layout_found = not self.layout_id
         self.layout_warned = False
@@ -208,6 +209,7 @@ class Session:
             now = self.world.now()
             if now >= self.next_faders:
                 self.next_faders = now + FADERS_POLL_S
+                self._read_selection()
                 try:
                     if self.adapter.update_faders(self.client.get_faders()):
                         self.doc_dirty = True
@@ -233,6 +235,18 @@ class Session:
                 self.tx += len(out)
             except TransportError as e:
                 return self._drop_transport(str(e))
+
+    def _read_selection(self):
+        """La sélection de l'opérateur (clic dans un navigateur, Select d'une autre surface) : en mémoire,
+        relue au rythme des faders."""
+        try:
+            st = self.world.operator().selection(self.console, self.user) or {}
+        except Exception as e:
+            log.debug("ControlSurface[%s]: selection: %s", self.cfg.get("id"), e)
+            return
+        if st.get("seq") != self.sel_seq:
+            self.sel_seq = st.get("seq")
+            self.adapter.selected = st.get("id")
 
     def _update_waiting(self):
         """Écran d'attente tant qu'aucune console n'est en service ; None dès qu'elle l'est."""
@@ -360,7 +374,14 @@ class Session:
         self._set_state(ST_NO_CONSOLE, err)
 
     def _command(self, c):
-        if c[0] == "shift":
+        if c[0] == "select":
+            if self.client is not None:
+                try:
+                    st = self.world.operator().select(self.console, self.user, c[1])
+                    self.sel_seq = st.get("seq")
+                except Exception as e:
+                    log.warning("ControlSurface[%s]: selection not shared: %s", self.cfg.get("id"), e)
+        elif c[0] == "shift":
             self.groups.shift(self.group_key, c[1], self.adapter.slot_count())
         elif c[0] == "mode":
             self.groups.update(self.group_key, mode=c[1], aux=c[2])

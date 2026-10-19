@@ -12,6 +12,8 @@ contexte de requête ; doc, scope, get et granted injectables pour les tests) :
   arrangements_for(vmid, user_id)    → [répartition résolue, …] (partagées offertes, puis les siennes)
   whole_console_for(vmid, user_id, page_size=8) → la DISPOSITION GÉNÉRALE (toute la console), même forme
   screen_for(vmid, user_id)          → {mode, arrangement, surface}
+  selection_for(vmid, user_id)       → {id, seq} : la tranche que l'opérateur a sélectionnée (mémoire seule)
+  select_for(vmid, user_id, id)      → idem, après l'avoir sélectionnée
 
 Répartition résolue : {id, name, origin, for_user, page_size, rows_layout,
                        master: {kind, id, label, operable, monitor} | None,
@@ -32,6 +34,13 @@ class OperatorSource:
         raise NotImplementedError
 
     def whole(self, console, user, page_size):
+        raise NotImplementedError
+
+    def selection(self, console, user):
+        """{id, seq} : la sélection de l'opérateur, PARTAGÉE avec ses navigateurs (Select ↔ clic)."""
+        raise NotImplementedError
+
+    def select(self, console, user, eid):
         raise NotImplementedError
 
 
@@ -57,12 +66,21 @@ class ConsoleOperatorSource(OperatorSource):
         return co.whole_console_for(console["vmid"], (user or {}).get("id"), int(page_size),
                                     granted=self.granted, **self.kw)
 
+    def selection(self, console, user):
+        from app import console_operator as co
+        return co.selection_for(console["vmid"], (user or {}).get("id"), scope=self.kw["scope"])
+
+    def select(self, console, user, eid):
+        from app import console_operator as co
+        return co.select_for(console["vmid"], (user or {}).get("id"), eid, scope=self.kw["scope"])
+
 
 class FakeOperatorSource(OperatorSource):
     """Faux : renvoie ce qu'on lui donne (formes du contrat)."""
 
     def __init__(self, monitor=None, arrangements=None, whole=None):
         self.mon, self.arrs, self.wh = monitor, list(arrangements or []), whole
+        self.sel = {"id": None, "seq": 0}
 
     def monitor(self, console, user):
         return self.mon
@@ -72,6 +90,14 @@ class FakeOperatorSource(OperatorSource):
 
     def whole(self, console, user, page_size):
         return self.wh
+
+    def selection(self, console, user):
+        return dict(self.sel)
+
+    def select(self, console, user, eid):
+        if eid != self.sel["id"]:
+            self.sel = {"id": eid, "seq": self.sel["seq"] + 1}
+        return dict(self.sel)
 
 
 def pick_arrangement(arrangements, arrangement_id):

@@ -1,7 +1,11 @@
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "published_at": "2026-10-19",
   "changes": {
+    "Select (0.1.7)": [
+      "★ Le bouton Select d'une tranche sélectionne la même tranche que dans le navigateur de l'opérateur rattaché à la surface, et inversement : un clic dans la console allume la LED Select de la tranche. Rien ne s'ouvre ; la sélection est propre à chaque opérateur.",
+      "Le bouton était reçu mais ignoré."
+    ],
     "Écrans des tranches (0.1.6)": [
       "★ Les écrans de la surface affichent enfin le nom de chaque tranche (en haut) et sa valeur (en bas). Le fond prend la couleur de la tranche dans la console, blanc si elle n'en a pas. L'écran d'une voie vide ou inerte est éteint.",
       "En mode réseau natif, la surface ignore la commande d'écran de la convention. Elle reçoit donc un écran par tranche, de 7 caractères par ligne (forme vérifiée sur l'appareil).",

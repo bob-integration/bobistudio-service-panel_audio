@@ -178,6 +178,9 @@ class Adapter:
         self.gain, self.muted = {}, {}
         self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
+        # SÉLECTION de l'opérateur, partagée avec ses navigateurs (app/console_operator.py) : Select la pose
+        # (commande « select », la session l'écrit), la LED Select la montre, d'où qu'elle vienne.
+        self.selected = None
         self.writable = True
         self.touched = set()
         self.implicit = {}          # voie → échéance du toucher implicite
@@ -435,6 +438,9 @@ class Adapter:
                         writes.append(("mute", sid, on))
                 elif name == "vpot_push":
                     writes += self._encoder_push(sid)
+                elif name == "select":
+                    self.selected = sid            # LED tout de suite, sans attendre la relecture
+                    cmds.append(("select", sid))
                 return writes, cmds
             if not self.has_globals:
                 return writes, cmds
@@ -589,6 +595,7 @@ class Adapter:
             self._put(out, ("ring", ch), self._ring(ch, sid))
             self._put(out, ("led", "solo", ch), mcu.encode_led(mcu.strip_note("solo", ch), bool(sid) and self.is_pfl(sid)))
             self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), bool(sid) and self.muted.get(sid, False)))
+            self._put(out, ("led", "select", ch), mcu.encode_led(mcu.strip_note("select", ch), bool(sid) and sid == self.selected))
         if self.has_master and not self.motor_suppressed(mcu.MASTER_CHANNEL):
             mid = self.master["id"] if self.master and self.master["id"] in self.operable else None
             v = fl.db_to_14(self.gain.get(mid, NEG_INF)) if mid and self._fader_path(mid) else 0
@@ -622,6 +629,7 @@ class Adapter:
             self._put(out, ("ring", ch), mcu.encode_ring(ch, 0))
             self._put(out, ("led", "solo", ch), mcu.encode_led(mcu.strip_note("solo", ch), False))
             self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), False))
+            self._put(out, ("led", "select", ch), mcu.encode_led(mcu.strip_note("select", ch), False))
             self._put(out, ("meter", ch), mcu.encode_meter(ch, 0))
         if self.has_master and not self.motor_suppressed(mcu.MASTER_CHANNEL):
             self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, 0))
