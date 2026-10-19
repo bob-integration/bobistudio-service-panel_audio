@@ -1,7 +1,10 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "published_at": "2026-10-19",
   "changes": {
+    "Surface visible dans la console (0.1.8)": [
+      "La console affiche dans sa barre les surfaces qui la pilotent et l'opérateur de chacune, pour qu'on sache de qui la surface suit la sélection."
+    ],
     "Select (0.1.7)": [
       "★ Le bouton Select d'une tranche sélectionne la même tranche que dans le navigateur de l'opérateur rattaché à la surface, et inversement : un clic dans la console allume la LED Select de la tranche. Rien ne s'ouvre ; la sélection est propre à chaque opérateur.",
       "Le bouton était reçu mais ignoré."

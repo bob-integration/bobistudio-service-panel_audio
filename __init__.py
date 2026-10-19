@@ -413,6 +413,31 @@ def _user_label(u):
     return " ".join(x for x in (u.get("prenom"), u.get("nom")) if x) or u.get("username") or str(u.get("id"))
 
 
+def surfaces_on_console(vmid, resolve=None, user=None, rows=None):
+    """Surfaces ACTIVÉES qui pilotent la console `vmid` : [{name, operator_id, operator, connected}].
+    Affiché dans la console (décision 2026-10-19) : la sélection est partagée PAR OPÉRATEUR, et rien ne
+    disait à l'écran de qui la surface suit la sélection — un navigateur sous un autre compte croyait Select
+    en panne. Console de la session vivante, sinon la référence configurée résolue."""
+    from .console_client import resolve_console
+    if user is None:
+        from app.database import db_get_user_by_id as user
+    resolve = resolve or resolve_console
+    out = []
+    for r in (status_all() if rows is None else rows):
+        if not r.get("enabled") or r.get("operator_id") is None:
+            continue
+        live = r.get("live") or {}
+        cv = live.get("console_vmid")
+        if cv is None and r.get("console"):
+            cv = (resolve(r["console"]) or {}).get("vmid")
+        if cv is None or int(cv) != int(vmid):
+            continue
+        u = user(int(r["operator_id"])) or {"id": r["operator_id"]}
+        out.append({"name": r.get("name") or "", "operator_id": r["operator_id"], "operator": _user_label(u),
+                    "connected": bool(live.get("connected"))})
+    return out
+
+
 def consoles():
     """Consoles adressables : [{ref, label, vmid, listens, aux}]. Référence =
     l'emplacement s'il y en a un (survit au remplacement), sinon l'instance. Lu dans le document
