@@ -1,7 +1,10 @@
 {
-  "version": "0.1.9",
+  "version": "0.1.10",
   "published_at": "2026-10-20",
   "changes": {
+    "Heure sur l'afficheur de temps (0.1.10)": [
+      "L'afficheur de temps de la surface principale montre l'heure locale (HH:MM:SS) quand la console est en service, et plus seulement sur l'écran d'attente. Seuls les chiffres qui changent sont envoyés."
+    ],
     "EQ et Plug-in sur les encodeurs (0.1.9)": [
       "★ Le bouton EQ fait régler aux 8 encodeurs l'égaliseur de la tranche sélectionnée (Select ou clic dans la console) : fréquence et gain des 4 bandes ; un 2e appui passe au Q et au type de chaque bande (la LED EQ clignote). L'appui sur un encodeur met la bande en ou hors service.",
       "★ Le bouton Plug-in fait de même avec ses traitements (filtre, compresseur, gate, ducker, limiteurs, retard, gain) : l'encodeur 1 choisit le traitement et son appui le contourne ; les encodeurs 2 à 8 règlent ses paramètres, l'appui remet la valeur par défaut. Un nouvel appui sur Plug-in passe au traitement suivant.",

@@ -196,6 +196,7 @@ class Adapter:
         # ÉCRAN D'ATTENTE (aucune console en service) : {"top", "bottom", "clock"} ou None = normal.
         # Rempli par la session ; c'est lui qui montre que la LIAISON est établie (cf. render).
         self.waiting = None
+        self.clock = ""             # afficheur de temps en service : l'heure (session), seuls les chiffres changés partent
         self.version = None
         self.rev = _NO_REV
 
@@ -672,7 +673,7 @@ class Adapter:
         for k in [k for k in self.sent if k[0] in ("wait", "meter")]:
             self.sent.pop(k)
         if self.has_globals:
-            for i, m in enumerate(mcu.encode_timecode("")):
+            for i, m in enumerate(mcu.encode_timecode(self.clock)):
                 self._put(out, ("tc", i), m)
         pv = self._param_slots() if self._param_active() else None
         for ch in range(self.n):

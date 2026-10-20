@@ -249,9 +249,12 @@ class Session:
             self.adapter.selected = st.get("id")
 
     def _update_waiting(self):
-        """Écran d'attente tant qu'aucune console n'est en service ; None dès qu'elle l'est."""
+        """Écran d'attente tant qu'aucune console n'est en service ; None dès qu'elle l'est. En service,
+        l'afficheur de temps garde l'heure locale HH:MM:SS (demande de l'exploitant, 2026-10-20)."""
         if self.client is not None:
             self.adapter.waiting = None
+            hms = time.strftime("%H%M%S", time.localtime(self.world.wallclock()))
+            self.adapter.clock = " " + hms
             return
         code = WAIT_MESSAGES.get(self.state, "waiting")      # transport rouvert, console pas encore revue
         lang = self.world.lang(self.user)
