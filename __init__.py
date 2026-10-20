@@ -115,6 +115,8 @@ def normalize_surface(data, base=None):
         if ad.parse_fixed_fader(ff) is None or len(ff) > 128:
             raise ConfigError("bad_fixed_fader", value=ff[:64])
         s["fixed_fader"] = ff                                           # fader fixe : "" pgm monitor bus:<id> vca:<id>
+    if "fkeys" in d or not base:
+        s["fkeys"] = normalize_fkeys(d.get("fkeys"))                   # touches F1-F8 : fonction ou macro
     if "linked" in d or not base:
         s["linked"] = bool(d.get("linked", True))                       # liée à ses voisines (bancs consécutifs)
     if "enabled" in d or not base:
@@ -123,6 +125,33 @@ def normalize_surface(data, base=None):
         raise ConfigError("name_required")
     s.setdefault("id", str(uuid.uuid4()))
     return s
+
+
+def normalize_fkeys(raw):
+    """[{fn, macro}] × mcu.FUNCTION_KEYS. Fonction inconnue → ConfigError ; une macro sans macro choisie = rien."""
+    from . import mcu
+    out = []
+    for i in range(mcu.FUNCTION_KEYS):
+        k = raw[i] if isinstance(raw, list) and i < len(raw) and isinstance(raw[i], dict) else {}
+        fn = str(k.get("fn") or "")
+        if fn not in ad.FKEY_FUNCTIONS:
+            raise ConfigError("bad_fkey", key="F%d" % (i + 1))
+        mid = str(k.get("macro") or "").strip() if fn == "macro" else ""
+        if fn == "macro" and _int(mid) is None:
+            fn, mid = "", ""
+        out.append({"fn": fn, "macro": mid})
+    return out
+
+
+def macro_choices():
+    """Macros proposées aux touches F : système, puis celles de chaque projet (libellé « projet · macro »).
+    Le droit de lancer est jugé à l'appui, avec l'opérateur de la surface (session.RealWorld.run_macro)."""
+    from app.database import db_get_projects, db_project_macros, db_system_macros
+    out = [{"value": str(m["id"]), "label": m.get("name") or str(m["id"])} for m in db_system_macros() or []]
+    for pr in db_get_projects() or []:
+        out += [{"value": str(m["id"]), "label": "%s · %s" % (pr.get("name") or pr["id"], m.get("name") or m["id"])}
+                for m in db_project_macros(pr["id"]) or []]
+    return out
 
 
 def _mates(surfaces, me):
@@ -489,10 +518,13 @@ def register_routes(bp):
     def control_surface_options():
         from app.database import db_list_users
         return jsonify({
-            "profiles": [{"id": k, "protocol": v["protocol"], "strips": v["strips"], "master": v["master"]}
+            "profiles": [{"id": k, "protocol": v["protocol"], "strips": v["strips"], "master": v["master"],
+                          "globals": v["globals"]}
                          for k, v in pf.PROFILES.items()],
             "consoles": consoles(),
             "users": [{"id": u["id"], "label": _user_label(u)} for u in db_list_users() or []],
+            "fkey_functions": list(ad.FKEY_FUNCTIONS),
+            "macros": macro_choices(),
         })
 
     @bp.route("/api/control_surface/arrangements", methods=["GET"])

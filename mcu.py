@@ -86,6 +86,10 @@ NOTE_GLOBAL = 0x33
 # documentation publique, à confirmer à la capture.
 NOTE_VIEW_AUDIO_TRACKS = 0x40
 NOTE_VIEW_BUSES = 0x43
+# Touches de fonction F1-F8 (0x36-0x3D de la convention) : fonction ou macro au choix, réglage de la surface
+# (2026-10-20). Numéros de la documentation publique ; une note inconnue est journalisée (session) pour la capture.
+NOTE_F1 = 0x36
+FUNCTION_KEYS = 8
 
 CC_VPOT = 0x10                          # rotation : 0x10 + voie
 CC_VPOT_RING = 0x30                     # couronne : 0x30 + voie
@@ -111,6 +115,7 @@ GLOBAL_BUTTONS = {
     NOTE_BANK_RIGHT: "bank_right", NOTE_CHANNEL_LEFT: "channel_left",
     NOTE_CHANNEL_RIGHT: "channel_right", NOTE_FLIP: "flip", NOTE_GLOBAL: "global",
     NOTE_VIEW_AUDIO_TRACKS: "view_tracks", NOTE_VIEW_BUSES: "view_buses",
+    **{NOTE_F1 + i: "f%d" % (i + 1) for i in range(FUNCTION_KEYS)},
 }
 GLOBAL_NOTES = {v: k for k, v in GLOBAL_BUTTONS.items()}
 STRIP_BUTTON_BASE = {name: base for base, name in _STRIP_BUTTONS}

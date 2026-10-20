@@ -119,6 +119,8 @@ class Session:
         self.adapter = ad.Adapter(self.profile, now=world.now)
         self.adapter.listen_override = str(cfg.get("listen_bus") or "")
         self.adapter.set_fixed_fader(cfg.get("fixed_fader"))   # absent (surface d'avant le réglage) = PGM
+        self.adapter.set_fkeys(cfg.get("fkeys"))
+        self.unknown_notes = set()              # notes de bouton sans nom, journalisées une fois (capture)
         # Répartition suivie : celle du PREMIER du groupe pour des surfaces liées (une surface élargie
         # n'a qu'une répartition), la sienne pour une surface indépendante — calculée par __init__.
         self.layout_id = str(cfg.get("_layout", cfg.get("layout")) or "")
@@ -193,6 +195,9 @@ class Session:
             ev = mcu.decode(m)
             if ev is None:
                 continue
+            if ev.get("type") == "button" and ev.get("name") is None and ev.get("note") not in self.unknown_notes:
+                self.unknown_notes.add(ev.get("note"))
+                log.info("ControlSurface[%s]: unmapped button note 0x%02x", self.cfg.get("id"), int(ev.get("note") or 0))
             w, cmds = self.adapter.handle(ev)
             writes += w
             for c in cmds:
@@ -211,6 +216,7 @@ class Session:
             if now >= self.next_faders:
                 self.next_faders = now + FADERS_POLL_S
                 self._read_selection()
+                self._read_macros()
                 try:
                     if self.adapter.update_faders(self.client.get_faders()):
                         self.doc_dirty = True
@@ -324,7 +330,9 @@ class Session:
         lang = self.world.lang(self.user)
         self.adapter.param_hints = {k: self.world.text("lcd." + k, lang)
                                     for k in ("eq_select", "eq_none", "plugin_select", "plugin_none", "flash_pan", "flash_trim",
-                                              "flash_send", "flash_eq1", "flash_eq2", "flash_plugin")}
+                                              "flash_send", "flash_eq1", "flash_eq2", "flash_plugin", "flash_scene_next",
+                                              "flash_scene_prev", "flash_macro", "macro_busy", "macro_denied",
+                                              "macro_missing")}
         try:
             self._load_doc()
         except Exception as e:
@@ -396,6 +404,19 @@ class Session:
             self.groups.update(self.group_key, mode=c[1], aux=c[2], sub=c[3] if len(c) > 3 else 0)
         elif c[0] == "goto":
             self.groups.update(self.group_key, offset=c[1])
+        elif c[0] == "macro":
+            h = self.adapter.param_hints
+            ok, info = self.world.run_macro(c[1], self.user)
+            if ok:
+                self.adapter.show(h.get("flash_macro", "Macro|{name}").format(name=info))
+            else:
+                log.info("ControlSurface[%s]: F%d macro %s not run: %s", self.cfg.get("id"), c[2] + 1, c[1], info)
+                self.adapter.show(h.get("macro_" + info, "Macro|" + info))
+
+    def _read_macros(self):
+        """LED des touches F à macro : allumée tant que la macro tourne (d'où qu'elle ait été lancée)."""
+        self.adapter.macro_running = {i for i, k in enumerate(self.adapter.fkeys)
+                                      if k.get("fn") == "macro" and k.get("macro") and self.world.macro_running(k["macro"])}
 
     def _sync_group(self):
         g = self.groups.get(self.group_key)
@@ -498,6 +519,40 @@ class RealWorld:
         from .console_client import CONSOLE_TYPE
         m = plugins.get(CONSOLE_TYPE) or {}
         return _load_catalog(m.get("_dir"), ((m.get("param_tree") or {}).get("by_id") or {}).get("catalog"))
+
+    def run_macro(self, mid, user):
+        """Lance la macro `mid` au nom de l'opérateur, avec SES droits (mêmes règles que les routes de lancement :
+        macro système = accès global ou publiée vers un projet où il est opérateur ; macro de projet = opérateur du
+        projet). → (True, nom) ou (False, code : missing | denied | busy)."""
+        from app import auth, macros
+        from app.database import db_get_macro
+        try:
+            m = db_get_macro(int(mid))
+        except (TypeError, ValueError):
+            m = None
+        if not m or not user:
+            return False, "missing" if not m else "denied"
+        if m.get("project_id") is None:
+            pids = m.get("published_to") or []
+            ok = auth.has_global_access(user) or any(
+                auth.project_role_at_least(auth.project_role_for(p, user), "operator") for p in pids)
+        else:
+            ok = auth.project_role_at_least(auth.project_role_for(m["project_id"], user), "operator")
+        if not ok:
+            return False, "denied"
+        run, err = macros.run_macro(m["id"], user=user.get("username"),
+                                    allow_system_config="containers.deploy" in self.perms(user))
+        return (True, m.get("name") or str(m["id"])) if run else (False, "busy")
+
+    def macro_running(self, mid):
+        from app import macros
+        try:
+            mid = int(mid)
+        except (TypeError, ValueError):
+            return False
+        with macros._runs_lock:                 # lu à 10 Hz : l'indicateur seul, pas run_status() qui copie le journal
+            run = macros._runs.get(mid)
+        return bool(run and run.running)
 
     def perms(self, user):
         from app import auth

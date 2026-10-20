@@ -114,7 +114,7 @@ class ConsoleClient:
 
     # ── écritures (droits de l'opérateur) ──
     def write(self, writes):
-        """[("set", path, value) | ("mute", id, on)] → nombre d'écritures appliquées.
+        """[("set", path, value) | ("mute", id, on) | ("post", endpoint, corps)] → nombre d'écritures appliquées.
         Les /set partent en UN lot ; un refus de zone est journalisé, jamais avalé."""
         if not writes:
             return 0
@@ -133,6 +133,8 @@ class ConsoleClient:
         for w in writes:
             if w[0] == "mute":
                 done += self._send("/mute", {"id": w[1], "on": bool(w[2])})
+            elif w[0] == "post":                 # action discrète (touche de fonction : scène suivante…)
+                done += self._send(w[1], dict(w[2] or {}))
         return done
 
     def _send(self, endpoint, body):

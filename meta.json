@@ -1,7 +1,13 @@
 {
-  "version": "0.1.16",
+  "version": "0.1.17",
   "published_at": "2026-10-20",
   "changes": {
+    "Touches de fonction F1 à F8 (0.1.17)": [
+      "★ Chaque touche F1 à F8 reçoit, dans les réglages de la surface, une fonction toute faite ou une macro : scène suivante, scène précédente, éteindre tous les PFL, atténuation, coupure ou mono du monitoring de la surface, ou n'importe quelle macro.",
+      "La LED de la touche suit l'état de sa fonction (atténuation, coupure, mono, un PFL allumé) ; pour une macro, elle reste allumée tant que la macro tourne, d'où qu'elle ait été lancée.",
+      "Une macro est lancée avec les droits de l'opérateur de la surface, comme depuis l'interface : refusée s'il n'est pas opérateur du projet. Son nom passe sur la ligne du haut des écrans, et un refus y est écrit aussi.",
+      "Une touche du pupitre que le service ne connaît pas est notée une fois au journal, pour l'identifier."
+    ],
     "Polarité au Trim (0.1.16)": [
       "★ En mode Trim, un appui sur l'encodeur inverse la polarité de la tranche (console 0.4.155) ; un double appui remet le trim à 0 dB. L'appui simple attend la fin de la fenêtre du double appui : la polarité n'est jamais inversée au passage.",
       "Une tranche à polarité inversée affiche sa valeur de trim en négatif sur son écran."

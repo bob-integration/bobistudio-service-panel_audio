@@ -56,6 +56,11 @@
                 <input type="number" id="cs_f_start" min="1" inputmode="numeric"></div>
         </div>
         <p class="meta">{{ _('service.control_surface.order_help') }}</p>
+        <div id="cs_fkeys_box">
+            <h3>{{ _('service.control_surface.fkeys') }}</h3>
+            <p class="meta">{{ _('service.control_surface.fkeys_help') }}</p>
+            <div class="cs-grid" id="cs_fkeys"></div>
+        </div>
         <label class="cs-check"><input type="checkbox" id="cs_f_linked">
             <span>{{ _('service.control_surface.f_linked') }}</span></label>
         <p class="meta">{{ _('service.control_surface.linked_help') }}</p>
@@ -152,6 +157,7 @@
   window.csFillFixed = function () {
     const prof = (OPTS.profiles || []).find((p) => p.id === $('cs_f_profile').value);
     $('cs_f_fixed_row').style.display = prof && prof.master ? '' : 'none';
+    $('cs_fkeys_box').style.display = prof && prof.globals ? '' : 'none';
     const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value) || {};
     const cur = EDIT && EDIT.fixed_fader != null ? EDIT.fixed_fader : 'pgm';
     const items = [{ value: 'pgm', label: T('fixed.pgm') }, { value: 'monitor', label: T('fixed.monitor') }]
@@ -177,6 +183,35 @@
     if (cur && !items.some((l) => l.value === cur)) items.push({ value: cur, label: cur + ' — ' + T('layout_missing') });
     fillSelect($('cs_f_layout'), items, cur || '');
   };
+  // Touches F1-F8 : UN menu par touche — les fonctions toutes faites, puis les macros (valeur « macro:<id> »).
+  function fillFkeys() {
+    const fns = (OPTS.fkey_functions || []).filter((f) => f && f !== 'macro');
+    const macros = OPTS.macros || [];
+    const keys = (EDIT && EDIT.fkeys) || [];
+    $('cs_fkeys').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const k = keys[i] || {}, cur = k.fn === 'macro' ? 'macro:' + k.macro : (k.fn || '');
+      let opts = '<option value="">' + esc(T('fkey.none')) + '</option>'
+        + fns.map((f) => '<option value="' + esc(f) + '">' + esc(T('fkey.' + f)) + '</option>').join('');
+      if (macros.length) {
+        opts += '<optgroup label="' + esc(T('fkey.macros')) + '">'
+          + macros.map((m) => '<option value="macro:' + esc(m.value) + '">' + esc(m.label) + '</option>').join('') + '</optgroup>';
+      }
+      if (k.fn === 'macro' && !macros.some((m) => m.value === String(k.macro))) {
+        opts += '<option value="' + esc(cur) + '">' + esc('#' + k.macro + ' — ' + T('fkey.macro_missing')) + '</option>';
+      }
+      return '<div class="field"><label for="cs_fk' + i + '">F' + (i + 1) + '</label><select id="cs_fk' + i + '">' + opts + '</select></div>';
+    }).join('');
+    [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => {
+      const k = keys[i] || {};
+      $('cs_fk' + i).value = k.fn === 'macro' ? 'macro:' + k.macro : (k.fn || '');
+    });
+  }
+  function readFkeys() {
+    return [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const v = $('cs_fk' + i).value || '';
+      return v.indexOf('macro:') === 0 ? { fn: 'macro', macro: v.slice(6) } : { fn: v, macro: '' };
+    });
+  }
   window.csEdit = async function (id) {
     await loadOptions();
     EDIT = id ? Object.assign({}, ROWS.find((x) => x.id === id) || {}) : { enabled: true, order: 1, start_page: 1, port: 0 };
@@ -192,6 +227,7 @@
     $('cs_f_profile').onchange = window.csFillFixed;
     fillSelect($('cs_f_console'), [{ value: '', label: T('none') }].concat((OPTS.consoles || []).map((c) => ({ value: c.ref, label: c.label }))), EDIT.console || '');
     fillSelect($('cs_f_operator'), [{ value: '', label: T('none') }].concat((OPTS.users || []).map((u) => ({ value: String(u.id), label: u.label }))), EDIT.operator_id == null ? '' : EDIT.operator_id);
+    fillFkeys();
     window.csFillListens();
     $('cs_editor_err').textContent = '';
     $('cs_editor').style.display = '';
@@ -205,6 +241,7 @@
       operator_id: $('cs_f_operator').value === '' ? null : Number($('cs_f_operator').value),
       listen_bus: $('cs_f_listen').value, layout: $('cs_f_layout').value, fixed_fader: $('cs_f_fixed').value, order: Number($('cs_f_order').value || 0),
       start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked, linked: $('cs_f_linked').checked,
+      fkeys: readFkeys(),
     };
     const r = EDIT && EDIT.id ? await send('PUT', '/api/control_surface/surfaces/' + encodeURIComponent(EDIT.id), body)
       : await send('POST', '/api/control_surface/surfaces', body);

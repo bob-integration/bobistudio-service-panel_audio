@@ -78,6 +78,12 @@ LED_REFRESH_S = 2.0
 # un double appui remet le trim à 0 dB. L'appui simple attend la fin de la fenêtre du double : jamais de polarité
 # inversée une fraction de seconde sur un signal en direct.
 DOUBLE_PUSH_S = 0.35
+# Touches F1-F8 (décidé 2026-10-20) : une fonction toute faite OU une macro par touche, réglage de la surface
+# (`fkeys`). Le monitoring visé est celui où va le PFL de la surface (self.listen). LED : état de la fonction
+# (atténuation, coupure, mono, un PFL allumé), macro en cours ; scènes : aucune LED, leur nom passe à l'écran.
+FKEY_FUNCTIONS = ("", "scene_next", "scene_prev", "pfl_clear", "mon_dim", "mon_cut", "mon_mono", "macro")
+FKEY_MON = {"mon_dim": "dim", "mon_cut": "cut", "mon_mono": "mono"}
+FKEY_SCENES = {"scene_next": "/scenes/next", "scene_prev": "/scenes/prev"}
 FLASH_S = 1.5                   # nom du mode / de l'aux / du module, montré sur les 8 écrans à chaque changement
 WAIT_SCROLL_S = 0.25            # écran d'attente : un caractère de défilement tous les quarts de seconde
 NEG_INF = float("-inf")
@@ -143,6 +149,13 @@ def _elem(o, kind):
     for e in o.get("chain") or []:
         if isinstance(e, dict) and e.get("kind") == kind:
             return e
+    return None
+
+
+def fkey_index(name):
+    """« f1 » … « f8 » → 0..7, sinon None."""
+    if isinstance(name, str) and name[:1] == "f" and name[1:].isdigit() and 1 <= int(name[1:]) <= mcu.FUNCTION_KEYS:
+        return int(name[1:]) - 1
     return None
 
 
@@ -228,6 +241,8 @@ class Adapter:
         self.pending_push = None    # (voie, id, échéance) : appui simple en mode Trim, en attente d'un éventuel double
         self.led_refresh_at = None  # prochain renvoi de toutes les LED (cf. LED_REFRESH_S)
         self.flash = None           # (texte, couleur, échéance) : changement de mode / d'aux / de module à montrer
+        self.fkeys = []             # touches F1-F8 : [{"fn", "macro"}] (réglage de la surface, cf. FKEY_FUNCTIONS)
+        self.macro_running = set()  # rangs des touches dont la macro tourne (posé par la session)
         self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
         self.param_hints = {}       # textes d'écran localisés (session) : messages EQ / Plug-in, noms de mode (flash_*)
         # SÉLECTION de l'opérateur, partagée avec ses navigateurs (app/console_operator.py) : Select la pose
@@ -478,6 +493,7 @@ class Adapter:
             else:
                 for btn in self.mode_buttons:
                     self.sent.pop(("led", btn), None)
+                self.sent.pop(("led", name), None)
             if not ev.get("pressed"):
                 return writes, cmds
             if name == "vpot_push" and ch is not None and self._param_active():
@@ -518,6 +534,10 @@ class Adapter:
                     cmds.append(("mode", "plugin", self.aux_bus, (self.sub + 1) % n if n else 0))
                 else:
                     cmds.append(("mode", mode, self.aux_bus))
+            elif fkey_index(name) is not None:
+                w, c = self._fkey_press(fkey_index(name))
+                writes += w
+                cmds += c
             elif name in self.jump_buttons:
                 i = self.first_bank_of(self.jump_buttons[name])
                 if i is not None:
@@ -531,6 +551,54 @@ class Adapter:
             elif name == "channel_right":
                 cmds.append(("shift", 1))
         return writes, cmds
+
+    # ── touches de fonction ──────────────────────────────────────────────────────────────────
+    def set_fkeys(self, keys):
+        self.fkeys = [dict(k) if isinstance(k, dict) else {} for k in (keys or [])][:mcu.FUNCTION_KEYS]
+
+    def _fkey(self, i):
+        return self.fkeys[i] if 0 <= i < len(self.fkeys) else {}
+
+    def _listen_bus(self):
+        return next((b for b in self.doc.get("buses") or [] if isinstance(b, dict) and b.get("id") == self.listen), None)
+
+    def show(self, text, color=None):
+        """Message sur la ligne du haut des écrans pendant FLASH_S (« | » sépare les écrans)."""
+        self.flash = (text, mcu.SCRIBBLE_COLORS["white"] if color is None else color, self.now() + FLASH_S)
+
+    def _fkey_press(self, i):
+        k = self._fkey(i)
+        fn = k.get("fn") or ""
+        if fn in FKEY_SCENES:
+            self.show(self.param_hints.get("flash_" + fn, fn))
+            return [("post", FKEY_SCENES[fn], {})], []
+        if fn == "pfl_clear":
+            so = self._solo_dict() if self.listen else {}
+            writes = []
+            for sid in sorted(so):
+                if so[sid]:
+                    so[sid] = False
+                    writes.append(("set", self.solo_path(sid), False))
+            return writes, []
+        if fn in FKEY_MON:
+            b = self._listen_bus()
+            if b is None:
+                return [], []
+            b[FKEY_MON[fn]] = not bool(b.get(FKEY_MON[fn]))
+            return [("set", "buses.%s.%s" % (b["id"], FKEY_MON[fn]), b[FKEY_MON[fn]])], []
+        if fn == "macro" and k.get("macro"):
+            return [], [("macro", str(k["macro"]), i)]
+        return [], []
+
+    def fkey_led(self, i):
+        fn = self._fkey(i).get("fn") or ""
+        if fn == "pfl_clear":
+            return bool(self.listen) and any(self._solo_dict().values())
+        if fn in FKEY_MON:
+            return bool((self._listen_bus() or {}).get(FKEY_MON[fn]))
+        if fn == "macro":
+            return i in self.macro_running
+        return False
 
     def set_mode(self, mode, aux_bus=None, sub=0):
         if mode not in MODES:
@@ -566,7 +634,7 @@ class Adapter:
             text = h.get("flash_" + self.mode, self.mode.capitalize())
         if self.mode in PARAM_MODES and self._param_target():
             color = mcu.scribble_color(self.items[self._param_target()].get("color"))
-        self.flash = (text, color, self.now() + FLASH_S)
+        self.show(text, color)
 
     def assignment_text(self):
         """2 caractères du mode : PN, TR, A1…A9 (aux), E1/E2 (page de l'EQ), P1… (module en Plug-in)."""
@@ -826,6 +894,9 @@ class Adapter:
             for btn, mode in self.mode_buttons.items():     # 2e page de l'EQ : la LED clignote
                 st = self.mode == mode and ("blink" if mode == "eq" and self.sub % 2 else True)
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], st))
+            for i in range(mcu.FUNCTION_KEYS):
+                name = "f%d" % (i + 1)
+                self._put(out, ("led", name), mcu.encode_led(mcu.GLOBAL_NOTES[name], self.fkey_led(i)))
         return out
 
     def _put_digits(self, out, assign, clock):
