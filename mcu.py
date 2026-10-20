@@ -273,8 +273,9 @@ def encode_assignment(text):
 # ─── Afficheurs à 7 segments en mode réseau NATIF ───────────────────────────────────────────────
 # La surface ignore les CC 0x40-0x4B de la convention en mode réseau natif (constaté 2026-10-20 : afficheurs
 # éteints). Elle prend des SEGMENTS BRUTS (bit 0 = a en haut … bit 6 = g au milieu) : affectation en CC 96-97
-# (source : github.com/johnsudaar/xtouchgma2, xtouch/digits.go), puis — HYPOTHÈSE, même plage continue —
-# les 10 chiffres du temps en CC 98-107, de gauche à droite.
+# (source : github.com/johnsudaar/xtouchgma2, xtouch/digits.go) — VÉRIFIÉ sur l'appareil le 2026-10-20 (« E1 », « P1 »).
+# Les 10 chiffres du temps : CC 98-107 essayés le 2026-10-20, SANS effet. Essai suivant : la SysEx native des
+# 12 chiffres, `37 s1..s12 d1 d2` derrière l'en-tête des écrans (00 00 66 58) — HYPOTHÈSE.
 CC_SEGMENTS = 96
 SEGMENT_DIGITS = 12
 SEG7 = {" ": 0, "-": 0b1000000, "_": 0b0001000,
@@ -286,11 +287,23 @@ SEG7 = {" ": 0, "-": 0b1000000, "_": 0b0001000,
         "U": 0b0111110, "Y": 0b1101110}
 
 
-def encode_segments(text):
-    """Les 12 chiffres (2 d'affectation + 10 de temps), `text` lu de gauche à droite et complété de blancs ;
-    un caractère sans forme devient un blanc. Renvoie 12 messages, de gauche à droite."""
+def _segs(text):
     t = (str(text or "").upper() + " " * SEGMENT_DIGITS)[:SEGMENT_DIGITS]
-    return [bytes((CONTROL_CHANGE, CC_SEGMENTS + i, SEG7.get(c, 0))) for i, c in enumerate(t)]
+    return [SEG7.get(c, 0) for c in t]
+
+
+def encode_segments(text):
+    """Les 2 chiffres d'affectation (CC 96-97, forme vérifiée), `text` lu de gauche à droite ; un caractère
+    sans forme devient un blanc. Renvoie 2 messages, de gauche à droite."""
+    return [bytes((CONTROL_CHANGE, CC_SEGMENTS + i, v)) for i, v in enumerate(_segs(text)[:2])]
+
+
+SEGMENT_SYSEX = 0x37
+
+
+def encode_segments_sysex(text):
+    """Les 12 chiffres (2 d'affectation + 10 de temps) en UN message SysEx native, points éteints."""
+    return bytes((SYSEX_START,) + SYSEX_HEADER + (SCRIBBLE_DEVICE, SEGMENT_SYSEX) + tuple(_segs(text)) + (0, 0, SYSEX_END))
 
 
 def marquee(text, phase, width=LCD_COLS, gap=8):

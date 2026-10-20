@@ -1,7 +1,11 @@
 {
-  "version": "0.1.12",
+  "version": "0.1.13",
   "published_at": "2026-10-20",
   "changes": {
+    "LED de mode justes, heure : nouvel essai (0.1.13)": [
+      "Les LED Pan, EQ, Plug-in… ne restent plus allumées ensemble : la surface allume d'elle-même la LED d'un bouton pressé, elle est maintenant corrigée à chaque appui et toutes les 2 s.",
+      "Afficheur d'affectation vérifié sur l'appareil (E1, P1). Heure : la première forme essayée ne s'affichait pas ; nouvel essai sous une autre forme (non vérifiée)."
+    ],
     "Messages lisibles et afficheurs à 7 segments (0.1.12)": [
       "Les messages des écrans ne coupent plus un mot entre deux écrans : un mot ou un groupe de mots par écran, sur ses deux lignes si besoin, le tout centré (« EQ | Fréq. | Gain », « Départs vers | Aux 2 »). Textes raccourcis.",
       "★ Afficheurs à 7 segments : en mode réseau natif, la surface ignore la commande de la convention (afficheurs restés éteints). Ils reçoivent maintenant des segments bruts : affectation (PN, TR, A1…, E1/E2, P1…) et heure HH MM SS."

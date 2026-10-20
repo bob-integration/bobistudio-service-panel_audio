@@ -70,6 +70,10 @@ TRIM_MIN_DB, TRIM_MAX_DB = -24.0, 24.0      # SP_TRIM de l'interface
 SEND_STEP = 0.01                # fraction de course de la loi de fader, par cran
 SEND_MAX_DB = 10.0              # SP_SEND
 IMPLICIT_TOUCH_S = 0.5
+# LED : la surface allume d'elle-même la LED d'un bouton qu'on presse (constaté 2026-10-20 en mode réseau natif :
+# Pan, EQ et Plug-in restés allumés ensemble). On n'envoie que ce qui change, donc on ne la corrigeait jamais :
+# un appui fait renvoyer les LED concernées, et toutes les LED_REFRESH_S on les renvoie toutes.
+LED_REFRESH_S = 2.0
 FLASH_S = 1.5                   # nom du mode / de l'aux / du module, montré sur les 8 écrans à chaque changement
 WAIT_SCROLL_S = 0.25            # écran d'attente : un caractère de défilement tous les quarts de seconde
 NEG_INF = float("-inf")
@@ -205,6 +209,7 @@ class Adapter:
         self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
         self.sub = 0                # page de l'EQ (0/1) ou rang du module en mode Plug-in
+        self.led_refresh_at = None  # prochain renvoi de toutes les LED (cf. LED_REFRESH_S)
         self.flash = None           # (texte, couleur, échéance) : changement de mode / d'aux / de module à montrer
         self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
         self.param_hints = {}       # textes d'écran localisés (session) : messages EQ / Plug-in, noms de mode (flash_*)
@@ -450,9 +455,14 @@ class Adapter:
                 writes += self._encoder(sid, int(ev.get("delta") or 0))
             return writes, cmds
         if t == "button":
+            name = ev.get("name")
+            if ch is not None:
+                self.sent.pop(("led", name, ch), None)
+            else:
+                for btn in self.mode_buttons:
+                    self.sent.pop(("led", btn), None)
             if not ev.get("pressed"):
                 return writes, cmds
-            name = ev.get("name")
             if name == "vpot_push" and ch is not None and self._param_active():
                 return self._param_push(ch), cmds
             if ch is not None:
@@ -737,6 +747,12 @@ class Adapter:
             return self._render_waiting(out)
         for k in [k for k in self.sent if k[0] in ("wait", "meter")]:
             self.sent.pop(k)
+        now = self.now()
+        if self.led_refresh_at is None or now >= self.led_refresh_at:
+            if self.led_refresh_at is not None:
+                for k in [k for k in self.sent if k[0] == "led"]:
+                    self.sent.pop(k)
+            self.led_refresh_at = now + LED_REFRESH_S
         if self.has_globals:
             self._put_digits(out, self.assignment_text(), self.clock)
         pv = self._param_slots() if self._param_active() else None
@@ -768,8 +784,10 @@ class Adapter:
     def _put_digits(self, out, assign, clock):
         """Afficheur d'affectation (2) et afficheur de temps (10), dans la forme du profil."""
         if self.native_segments:
-            for i, m in enumerate(mcu.encode_segments(("%-2s" % assign)[:2] + clock)):
+            text = ("%-2s" % assign)[:2] + clock
+            for i, m in enumerate(mcu.encode_segments(text)):
                 self._put(out, ("seg", i), m)
+            self._put(out, ("seg", "sysex"), mcu.encode_segments_sysex(text))
             return
         for i, m in enumerate(mcu.encode_timecode(clock)):
             self._put(out, ("tc", i), m)
