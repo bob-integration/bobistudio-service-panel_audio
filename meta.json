@@ -1,7 +1,11 @@
 {
-  "version": "0.1.13",
+  "version": "0.1.14",
   "published_at": "2026-10-20",
   "changes": {
+    "Nom du mode sans masquer les valeurs (0.1.14)": [
+      "Le nom du mode (« Départs | Aux 2 », « EQ | Fréq. | Gain »…) s'affiche 1,5 s sur la ligne du HAUT seulement : les valeurs restent visibles en bas, plus besoin d'attendre la fin du message.",
+      "LED de mode : une seule allumée à la fois, vérifié sur l'appareil."
+    ],
     "LED de mode justes, heure : nouvel essai (0.1.13)": [
       "Les LED Pan, EQ, Plug-in… ne restent plus allumées ensemble : la surface allume d'elle-même la LED d'un bouton pressé, elle est maintenant corrigée à chaque appui et toutes les 2 s.",
       "Afficheur d'affectation vérifié sur l'appareil (E1, P1). Heure : la première forme essayée ne s'affichait pas ; nouvel essai sous une autre forme (non vérifiée)."

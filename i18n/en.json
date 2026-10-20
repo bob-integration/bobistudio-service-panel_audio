@@ -81,7 +81,7 @@
   "service.control_surface.lcd.plugin_none": "Plug-in|Nothing/to adjust|on this|channel",
   "service.control_surface.lcd.flash_pan": "Pan",
   "service.control_surface.lcd.flash_trim": "Trim",
-  "service.control_surface.lcd.flash_send": "Sends/to|{name}",
+  "service.control_surface.lcd.flash_send": "Sends|{name}",
   "service.control_surface.lcd.flash_eq1": "EQ|Freq|Gain",
   "service.control_surface.lcd.flash_eq2": "EQ|Q|Type",
   "service.control_surface.lcd.flash_plugin": "Plug-in|{name}"

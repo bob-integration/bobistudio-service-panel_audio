@@ -81,7 +81,7 @@
   "service.control_surface.lcd.plugin_none": "Plug-in|Aucun/réglage|sur|cette/tranche",
   "service.control_surface.lcd.flash_pan": "Pan",
   "service.control_surface.lcd.flash_trim": "Trim",
-  "service.control_surface.lcd.flash_send": "Départs/vers|{name}",
+  "service.control_surface.lcd.flash_send": "Départs|{name}",
   "service.control_surface.lcd.flash_eq1": "EQ|Fréq.|Gain",
   "service.control_surface.lcd.flash_eq2": "EQ|Q|Type",
   "service.control_surface.lcd.flash_plugin": "Plug-in|{name}"

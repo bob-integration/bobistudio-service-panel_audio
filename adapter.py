@@ -161,6 +161,18 @@ def screen_cells(text, n):
     return [("", "")] * start + cells + [("", "")] * (n - start - len(cells))
 
 
+def screen_line(text, n):
+    """Message sur la seule ligne du HAUT des `n` écrans, un mot (ou un groupe de `|`) par écran, jamais coupé ;
+    `/` vaut `|` ici. Centré."""
+    w = mcu.SCRIBBLE_CELL
+    cells = []
+    for tok in str(text or "").replace("/", "|").split("|"):
+        cells += textwrap.wrap(mcu.lcd_text(tok.strip()), w) or [""]
+    cells = [c[:w].center(w).rstrip() for c in cells[:n]]
+    start = (n - len(cells)) // 2
+    return [""] * start + cells + [""] * (n - start - len(cells))
+
+
 def fmt_db(db, plus=True):
     if db == NEG_INF:
         return "-inf"
@@ -536,7 +548,7 @@ class Adapter:
         color = mcu.SCRIBBLE_COLORS["white"]
         if self.mode == "send":
             it = self.items.get(self.aux_bus) or {}
-            text = h.get("flash_send", "Sends/to|{name}").format(name=it.get("label") or self.aux_bus or "-")
+            text = h.get("flash_send", "Sends|{name}").format(name=it.get("label") or self.aux_bus or "-")
             color = mcu.scribble_color(it.get("color"))
         elif self.mode == "eq":
             text = h.get("flash_eq%d" % (self.sub % 2 + 1), "EQ")
@@ -621,13 +633,17 @@ class Adapter:
     def _strip_view(self, ch, pv=None):
         """(haut, bas, couleur, couronne) de la voie `ch` — en mode EQ / Plug-in, le réglage de la tranche
         sélectionnée (fond à SA couleur) ; un message d'écran court sur les huit écrans s'il n'y a rien.
-        Pendant FLASH_S après un changement de mode : son nom, sur la ligne du haut des huit écrans."""
+        Pendant FLASH_S après un changement de mode : son nom sur la ligne du HAUT, les valeurs restent en bas
+        (demande de l'exploitant, 2026-10-20 : ne pas attendre la fin du message pour lire les valeurs)."""
         if self.flash is not None:
-            text, color, until = self.flash
+            text, _color, until = self.flash
             if self.now() < until:
-                top, bottom = screen_cells(text, self.n)[ch]
-                return top, bottom, color, mcu.encode_ring(ch, 0)
+                top, bottom, color, ring = self._strip_view_base(ch, pv)
+                return screen_line(text, self.n)[ch], bottom, color, ring
             self.flash = None
+        return self._strip_view_base(ch, pv)
+
+    def _strip_view_base(self, ch, pv=None):
         if self._param_active():
             slots, msg = pv or self._param_slots()
             sid = self._param_target()
