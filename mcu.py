@@ -274,8 +274,10 @@ def encode_assignment(text):
 # La surface ignore les CC 0x40-0x4B de la convention en mode réseau natif (constaté 2026-10-20 : afficheurs
 # éteints). Elle prend des SEGMENTS BRUTS (bit 0 = a en haut … bit 6 = g au milieu) : affectation en CC 96-97
 # (source : github.com/johnsudaar/xtouchgma2, xtouch/digits.go) — VÉRIFIÉ sur l'appareil le 2026-10-20 (« E1 », « P1 »).
-# Les 10 chiffres du temps : CC 98-107 essayés le 2026-10-20, SANS effet. Essai suivant : la SysEx native des
-# 12 chiffres, `37 s1..s12 d1 d2` derrière l'en-tête des écrans (00 00 66 58) — HYPOTHÈSE.
+# CC 112-113 = les mêmes chiffres AVEC le point (vu sur l'appareil). Les 10 chiffres du TEMPS ne répondent à rien de
+# ce qui a été essayé le 2026-10-20 devant l'appareil : CC 98-107 et 114-123 (segments), CC 0x40-0x49 (segments et
+# caractères), CC 64-127 un par un, canaux 2 et 16, SysEx 37 (en-têtes 00 00 66 58 / 00 20 32 58|14|15), SysEx 10.
+# On n'y envoie donc rien (banc : scratchpad segprobe.py / ccsweep.py de la session du 2026-10-20).
 CC_SEGMENTS = 96
 SEGMENT_DIGITS = 12
 SEG7 = {" ": 0, "-": 0b1000000, "_": 0b0001000,
@@ -297,13 +299,6 @@ def encode_segments(text):
     sans forme devient un blanc. Renvoie 2 messages, de gauche à droite."""
     return [bytes((CONTROL_CHANGE, CC_SEGMENTS + i, v)) for i, v in enumerate(_segs(text)[:2])]
 
-
-SEGMENT_SYSEX = 0x37
-
-
-def encode_segments_sysex(text):
-    """Les 12 chiffres (2 d'affectation + 10 de temps) en UN message SysEx native, points éteints."""
-    return bytes((SYSEX_START,) + SYSEX_HEADER + (SCRIBBLE_DEVICE, SEGMENT_SYSEX) + tuple(_segs(text)) + (0, 0, SYSEX_END))
 
 
 def marquee(text, phase, width=LCD_COLS, gap=8):

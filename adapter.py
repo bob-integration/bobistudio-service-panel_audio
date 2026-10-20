@@ -798,12 +798,11 @@ class Adapter:
         return out
 
     def _put_digits(self, out, assign, clock):
-        """Afficheur d'affectation (2) et afficheur de temps (10), dans la forme du profil."""
+        """Afficheur d'affectation (2) et afficheur de temps (10), dans la forme du profil. En mode réseau natif,
+        seule l'affectation a une commande connue : l'heure n'y est pas affichée (cf. mcu.CC_SEGMENTS)."""
         if self.native_segments:
-            text = ("%-2s" % assign)[:2] + clock
-            for i, m in enumerate(mcu.encode_segments(text)):
+            for i, m in enumerate(mcu.encode_segments(assign)):
                 self._put(out, ("seg", i), m)
-            self._put(out, ("seg", "sysex"), mcu.encode_segments_sysex(text))
             return
         for i, m in enumerate(mcu.encode_timecode(clock)):
             self._put(out, ("tc", i), m)

@@ -1,7 +1,10 @@
 {
-  "version": "0.1.14",
+  "version": "0.1.15",
   "published_at": "2026-10-20",
   "changes": {
+    "Heure retirée de l'afficheur de temps (0.1.15)": [
+      "En mode réseau natif, aucune commande connue n'allume les chiffres de l'afficheur de temps (cherché sur l'appareil : plages de commandes, canaux, messages système). L'heure n'y est plus envoyée ; l'afficheur d'affectation (PN, TR, A1…, E1/E2, P1…) reste."
+    ],
     "Nom du mode sans masquer les valeurs (0.1.14)": [
       "Le nom du mode (« Départs | Aux 2 », « EQ | Fréq. | Gain »…) s'affiche 1,5 s sur la ligne du HAUT seulement : les valeurs restent visibles en bas, plus besoin d'attendre la fin du message.",
       "LED de mode : une seule allumée à la fois, vérifié sur l'appareil."
