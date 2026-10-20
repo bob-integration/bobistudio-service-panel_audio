@@ -138,6 +138,25 @@ def _elem(o, kind):
     return None
 
 
+def screen_cells(text, n):
+    """Message réparti sur les `n` écrans SANS couper un mot entre deux écrans (demande de l'exploitant,
+    2026-10-20 : « trop divisé, compliqué à lire »). `|` sépare les écrans, `/` les deux lignes d'un écran ;
+    un morceau sans `/` trop long pour une ligne passe à la ligne au mot. Le groupe est centré."""
+    w = mcu.SCRIBBLE_CELL
+    cells = []
+    for tok in str(text or "").split("|"):
+        tok = mcu.lcd_text(tok.strip())
+        if "/" in tok:
+            lines = [x.strip() for x in tok.split("/", 1)]
+        else:
+            lines = textwrap.wrap(tok, w) or [""]
+        lines = (lines + ["", ""])[:2]
+        cells.append(tuple(x[:w].center(w).rstrip() for x in lines))
+    cells = cells[:n]
+    start = (n - len(cells)) // 2
+    return [("", "")] * start + cells + [("", "")] * (n - start - len(cells))
+
+
 def fmt_db(db, plus=True):
     if db == NEG_INF:
         return "-inf"
@@ -162,6 +181,7 @@ class Adapter:
         self.has_globals = bool(profile.get("globals"))
         self.device = int(profile.get("device", mcu.DEVICE_MAIN))
         self.scribble = profile.get("lcd") == "scribble"
+        self.native_segments = profile.get("segments") == "native"
         self.mode_buttons = dict(profile.get("mode_buttons") or {})
         self.jump_buttons = dict(profile.get("jump_buttons") or {})
         self.now = now
@@ -506,14 +526,14 @@ class Adapter:
         color = mcu.SCRIBBLE_COLORS["white"]
         if self.mode == "send":
             it = self.items.get(self.aux_bus) or {}
-            text = h.get("flash_send", "Sends: {name}").format(name=it.get("label") or self.aux_bus or "-")
+            text = h.get("flash_send", "Sends/to|{name}").format(name=it.get("label") or self.aux_bus or "-")
             color = mcu.scribble_color(it.get("color"))
         elif self.mode == "eq":
             text = h.get("flash_eq%d" % (self.sub % 2 + 1), "EQ")
         elif self.mode == "plugin":
             mods = self._plugin_modules()
             m = mods[self.sub % len(mods)] if mods else None
-            text = h.get("flash_plugin", "Plug-in: {name}").format(
+            text = h.get("flash_plugin", "Plug-in|{name}").format(
                 name=cp.MODULE_SHORT.get(m.get("type"), m.get("type")) if m else "-")
         else:
             text = h.get("flash_" + self.mode, self.mode.capitalize())
@@ -595,20 +615,16 @@ class Adapter:
         if self.flash is not None:
             text, color, until = self.flash
             if self.now() < until:
-                line = mcu.lcd_text(text)[:mcu.LCD_COLS].center(mcu.LCD_COLS)
-                w7 = mcu.SCRIBBLE_CELL
-                return line[ch * w7:(ch + 1) * w7], "", color, mcu.encode_ring(ch, 0)
+                top, bottom = screen_cells(text, self.n)[ch]
+                return top, bottom, color, mcu.encode_ring(ch, 0)
             self.flash = None
         if self._param_active():
             slots, msg = pv or self._param_slots()
             sid = self._param_target()
             color = mcu.scribble_color((self.items.get(sid) or {}).get("color")) if sid else mcu.SCRIBBLE_COLORS["white"]
             if msg:
-                wrapped = (textwrap.wrap(mcu.lcd_text(self.param_hints.get(msg, msg)), mcu.LCD_COLS) + ["", ""])[:2]
-                lines = "".join(x.ljust(mcu.LCD_COLS) for x in wrapped)
-                w7 = mcu.SCRIBBLE_CELL
-                return (lines[ch * w7:(ch + 1) * w7], lines[mcu.LCD_COLS + ch * w7:mcu.LCD_COLS + (ch + 1) * w7],
-                        color, mcu.encode_ring(ch, 0))
+                top, bottom = screen_cells(self.param_hints.get(msg, msg), self.n)[ch]
+                return top, bottom, color, mcu.encode_ring(ch, 0)
             top, bottom = cp.text(slots[ch])
             return top, bottom, color, cp.ring(ch, slots[ch])
         sid = self.active_at(ch)
@@ -722,10 +738,7 @@ class Adapter:
         for k in [k for k in self.sent if k[0] in ("wait", "meter")]:
             self.sent.pop(k)
         if self.has_globals:
-            for i, m in enumerate(mcu.encode_timecode(self.clock)):
-                self._put(out, ("tc", i), m)
-            for i, m in enumerate(mcu.encode_assignment(self.assignment_text())):
-                self._put(out, ("assign", i), m)
+            self._put_digits(out, self.assignment_text(), self.clock)
         pv = self._param_slots() if self._param_active() else None
         for ch in range(self.n):
             sid = self.active_at(ch)
@@ -751,6 +764,17 @@ class Adapter:
                 st = self.mode == mode and ("blink" if mode == "eq" and self.sub % 2 else True)
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], st))
         return out
+
+    def _put_digits(self, out, assign, clock):
+        """Afficheur d'affectation (2) et afficheur de temps (10), dans la forme du profil."""
+        if self.native_segments:
+            for i, m in enumerate(mcu.encode_segments(("%-2s" % assign)[:2] + clock)):
+                self._put(out, ("seg", i), m)
+            return
+        for i, m in enumerate(mcu.encode_timecode(clock)):
+            self._put(out, ("tc", i), m)
+        for i, m in enumerate(mcu.encode_assignment(assign)):
+            self._put(out, ("assign", i), m)
 
     def _render_waiting(self, out):
         """Écran d'attente : la liaison est établie, aucune console n'est en service. Ligne 1 défilante
@@ -783,10 +807,7 @@ class Adapter:
         if self.has_globals:
             for btn in self.mode_buttons:
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], False))
-            for i, m in enumerate(mcu.encode_timecode(w.get("clock") or "")):
-                self._put(out, ("tc", i), m)
-            for i, m in enumerate(mcu.encode_assignment("")):
-                self._put(out, ("assign", i), m)
+            self._put_digits(out, "", w.get("clock") or "")
         return out
 
     def meter_messages(self, peaks):

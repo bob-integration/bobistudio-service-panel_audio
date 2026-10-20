@@ -22,6 +22,9 @@ PROFILES = {
         # Écrans : un par tranche, à couleur de fond (« scribble ») — la commande d'écran de la convention
         # est ignorée en mode réseau natif (mesuré 2026-10-19). "mcu" = l'écran unique de 2 × 56 caractères.
         "lcd": "scribble",
+        # Afficheurs à 7 segments : "native" = segments bruts en CC 96-107 (mode réseau natif, cf. mcu.encode_segments) ;
+        # "mcu" = caractères de la convention en CC 0x40-0x4B (ignorés en mode réseau natif, constaté 2026-10-20).
+        "segments": "native",
         # Bouton global → mode d'encodeur. La convention n'a pas de bouton « trim » : on prend le
         # bouton d'affectation « piste », le plus proche par l'esprit. À revoir devant l'appareil.
         # EQ / Plug-in : les 8 encodeurs règlent la tranche sélectionnée (channel_params.py, 2026-10-20).

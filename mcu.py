@@ -270,6 +270,29 @@ def encode_assignment(text):
             bytes((CONTROL_CHANGE, CC_ASSIGNMENT_RIGHT, _seg7(t[1])))]
 
 
+# ─── Afficheurs à 7 segments en mode réseau NATIF ───────────────────────────────────────────────
+# La surface ignore les CC 0x40-0x4B de la convention en mode réseau natif (constaté 2026-10-20 : afficheurs
+# éteints). Elle prend des SEGMENTS BRUTS (bit 0 = a en haut … bit 6 = g au milieu) : affectation en CC 96-97
+# (source : github.com/johnsudaar/xtouchgma2, xtouch/digits.go), puis — HYPOTHÈSE, même plage continue —
+# les 10 chiffres du temps en CC 98-107, de gauche à droite.
+CC_SEGMENTS = 96
+SEGMENT_DIGITS = 12
+SEG7 = {" ": 0, "-": 0b1000000, "_": 0b0001000,
+        "0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111, "4": 0b1100110,
+        "5": 0b1101101, "6": 0b1111101, "7": 0b0000111, "8": 0b1111111, "9": 0b1101111,
+        "A": 0b1110111, "B": 0b1111100, "C": 0b0111001, "D": 0b1011110, "E": 0b1111001, "F": 0b1110001,
+        "G": 0b0111101, "H": 0b1110110, "I": 0b0000110, "J": 0b0011110, "L": 0b0111000, "N": 0b1010100,
+        "O": 0b1011100, "P": 0b1110011, "Q": 0b1100111, "R": 0b1010000, "S": 0b1101101, "T": 0b1111000,
+        "U": 0b0111110, "Y": 0b1101110}
+
+
+def encode_segments(text):
+    """Les 12 chiffres (2 d'affectation + 10 de temps), `text` lu de gauche à droite et complété de blancs ;
+    un caractère sans forme devient un blanc. Renvoie 12 messages, de gauche à droite."""
+    t = (str(text or "").upper() + " " * SEGMENT_DIGITS)[:SEGMENT_DIGITS]
+    return [bytes((CONTROL_CHANGE, CC_SEGMENTS + i, SEG7.get(c, 0))) for i, c in enumerate(t)]
+
+
 def marquee(text, phase, width=LCD_COLS, gap=8):
     """Une ligne d'écran : `text` centré s'il tient, sinon défilant (un caractère par `phase`), en boucle
     avec `gap` blancs entre la fin et la reprise."""
