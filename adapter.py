@@ -74,6 +74,10 @@ IMPLICIT_TOUCH_S = 0.5
 # Pan, EQ et Plug-in restés allumés ensemble). On n'envoie que ce qui change, donc on ne la corrigeait jamais :
 # un appui fait renvoyer les LED concernées, et toutes les LED_REFRESH_S on les renvoie toutes.
 LED_REFRESH_S = 2.0
+# Mode Trim (décidé 2026-10-20) : un appui sur l'encodeur INVERSE LA POLARITÉ (console 0.4.155, `trim.params.invert`),
+# un double appui remet le trim à 0 dB. L'appui simple attend la fin de la fenêtre du double : jamais de polarité
+# inversée une fraction de seconde sur un signal en direct.
+DOUBLE_PUSH_S = 0.35
 FLASH_S = 1.5                   # nom du mode / de l'aux / du module, montré sur les 8 écrans à chaque changement
 WAIT_SCROLL_S = 0.25            # écran d'attente : un caractère de défilement tous les quarts de seconde
 NEG_INF = float("-inf")
@@ -221,6 +225,7 @@ class Adapter:
         self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
         self.sub = 0                # page de l'EQ (0/1) ou rang du module en mode Plug-in
+        self.pending_push = None    # (voie, id, échéance) : appui simple en mode Trim, en attente d'un éventuel double
         self.led_refresh_at = None  # prochain renvoi de toutes les LED (cf. LED_REFRESH_S)
         self.flash = None           # (texte, couleur, échéance) : changement de mode / d'aux / de module à montrer
         self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
@@ -694,14 +699,39 @@ class Adapter:
             it["pan"].setdefault("params", {})["pos"] = 0.0
             return [("set", "%s.chain.%s.params.pos" % (self._base(sid), it["pan"]["id"]), 0.0)]
         if self.mode == "trim" and it.get("trim") is not None:
-            it["trim"].setdefault("params", {})["gain_db"] = 0.0
-            return [("set", "%s.chain.%s.params.gain_db" % (self._base(sid), it["trim"]["id"]), 0.0)]
+            p = self.pending_push
+            if p and p[1] == sid and self.now() < p[2]:            # double appui : trim à 0 dB, polarité inchangée
+                self.pending_push = None
+                it["trim"].setdefault("params", {})["gain_db"] = 0.0
+                return [("set", "%s.chain.%s.params.gain_db" % (self._base(sid), it["trim"]["id"]), 0.0)]
+            out = self.tick(force=True)
+            self.pending_push = (None, sid, self.now() + DOUBLE_PUSH_S)
+            return out
         if self.mode == "send" and it.get("kind") == "strip":
             s = (it.get("sends") or {}).get(self.aux_bus)
             if s is not None:
                 s["on"] = not (s.get("on") is not False)
                 return [("set", "strips.%s.sends.%s.on" % (sid, s["id"]), s["on"])]
         return []
+
+    def tick(self, force=False):
+        """Écritures différées : l'appui simple en mode Trim, une fois la fenêtre du double appui passée
+        (`force` : tout de suite, quand un autre appui arrive)."""
+        p = self.pending_push
+        if not p or (not force and self.now() < p[2]):
+            return []
+        self.pending_push = None
+        sid = p[1]
+        it = self.items.get(sid) or {}
+        if it.get("trim") is None or not self._can(sid):
+            return []
+        prm = it["trim"].setdefault("params", {})
+        prm["invert"] = not prm.get("invert", False)
+        return [("set", "%s.chain.%s.params.invert" % (self._base(sid), it["trim"]["id"]), prm["invert"])]
+
+    def trim_inverted(self, sid):
+        it = self.items.get(sid) or {}
+        return bool(((it.get("trim") or {}).get("params") or {}).get("invert"))
 
     # ── sorties : surface ─────────────────────────────────────────────────────────────────────
     def _put(self, out, key, msg):
@@ -778,8 +808,9 @@ class Adapter:
                 v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
             top, bottom, color, ring = self._strip_view(ch, pv)
-            if self.scribble:              # écran éteint (noir) pour une voie vide ou inerte
-                self._put(out, ("lcd", "s", ch), mcu.encode_scribble(ch, top, bottom, color))
+            if self.scribble:              # écran éteint (noir) pour une voie vide ou inerte ; polarité inversée en Trim : bas en négatif
+                inv = self.mode == "trim" and not self._param_active() and bool(sid) and self.trim_inverted(sid)
+                self._put(out, ("lcd", "s", ch), mcu.encode_scribble(ch, top, bottom, color, invert_bottom=inv))
             else:
                 self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, top, self.device))
                 self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, bottom, self.device))

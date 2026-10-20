@@ -197,6 +197,7 @@ class Session:
             writes += w
             for c in cmds:
                 self._command(c)
+        writes += self.adapter.tick()
         if writes and self.client is not None:
             try:
                 self.writes += self.client.write(writes)
