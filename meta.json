@@ -1,7 +1,11 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.11",
   "published_at": "2026-10-20",
   "changes": {
+    "Ce que règlent les encodeurs, affiché (0.1.11)": [
+      "★ À chaque changement de mode des encodeurs, son nom s'affiche 1,5 s sur la ligne du haut des huit écrans : « Départs vers Aux 2 » (sur fond de la couleur de l'aux), « EQ : Q et type des bandes », « Plug-in : Comp »…",
+      "Repère permanent sur l'afficheur à 2 caractères de la surface principale : PN, TR, A1…A9 (aux réglé), E1 / E2 (page de l'EQ), P1… (traitement réglé). Commande de la convention, pas encore vérifiée sur l'appareil."
+    ],
     "Heure sur l'afficheur de temps (0.1.10)": [
       "L'afficheur de temps de la surface principale montre l'heure locale (HH:MM:SS) quand la console est en service, et plus seulement sur l'écran d'attente. Seuls les chiffres qui changent sont envoyés."
     ],

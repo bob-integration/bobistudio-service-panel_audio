@@ -252,6 +252,24 @@ def encode_timecode(text):
     return [bytes((CONTROL_CHANGE, CC_TIMECODE + (TIMECODE_DIGITS - 1 - i), v)) for i, v in enumerate(digits)]
 
 
+CC_ASSIGNMENT_RIGHT, CC_ASSIGNMENT_LEFT = 0x4A, 0x4B   # afficheur à 2 caractères de la convention — NON VÉRIFIÉ sur l'appareil (2026-10-20)
+
+
+def _seg7(c):
+    """Code d'un caractère à 7 segments : lettres A-Z → 0x01-0x1A, chiffres → 0x30-0x39, le reste = blanc."""
+    c = c.upper()
+    if "A" <= c <= "Z":
+        return ord(c) - 0x40
+    return ord(c) if "0" <= c <= "9" else 0x20
+
+
+def encode_assignment(text):
+    """Afficheur d'affectation (2 caractères, à côté de l'afficheur de temps) : [gauche, droite]."""
+    t = (str(text or "") + "  ")[:2]
+    return [bytes((CONTROL_CHANGE, CC_ASSIGNMENT_LEFT, _seg7(t[0]))),
+            bytes((CONTROL_CHANGE, CC_ASSIGNMENT_RIGHT, _seg7(t[1])))]
+
+
 def marquee(text, phase, width=LCD_COLS, gap=8):
     """Une ligne d'écran : `text` centré s'il tient, sinon défilant (un caractère par `phase`), en boucle
     avec `gap` blancs entre la fin et la reprise."""

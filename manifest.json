@@ -15,7 +15,7 @@
       "default": []
     }
   },
-  "version": "0.1.10",
+  "version": "0.1.11",
   "order": 1,
   "description": "Surfaces de contrôle pour la console audio — pilote générique MCU / HUI et profils (surface 8 faders motorisés, extension 8 faders). Chaque surface est liée à une console et à un opérateur : ses droits, son monitoring.",
   "actions": [

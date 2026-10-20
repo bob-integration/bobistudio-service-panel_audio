@@ -322,7 +322,8 @@ class Session:
         self.adapter.set_catalog(self.world.catalog())
         lang = self.world.lang(self.user)
         self.adapter.param_hints = {k: self.world.text("lcd." + k, lang)
-                                    for k in ("eq_select", "eq_none", "plugin_select", "plugin_none")}
+                                    for k in ("eq_select", "eq_none", "plugin_select", "plugin_none", "flash_pan", "flash_trim",
+                                              "flash_send", "flash_eq1", "flash_eq2", "flash_plugin")}
         try:
             self._load_doc()
         except Exception as e:

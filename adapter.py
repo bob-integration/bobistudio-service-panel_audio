@@ -70,6 +70,7 @@ TRIM_MIN_DB, TRIM_MAX_DB = -24.0, 24.0      # SP_TRIM de l'interface
 SEND_STEP = 0.01                # fraction de course de la loi de fader, par cran
 SEND_MAX_DB = 10.0              # SP_SEND
 IMPLICIT_TOUCH_S = 0.5
+FLASH_S = 1.5                   # nom du mode / de l'aux / du module, montré sur les 8 écrans à chaque changement
 WAIT_SCROLL_S = 0.25            # écran d'attente : un caractère de défilement tous les quarts de seconde
 NEG_INF = float("-inf")
 _NO_REV = object()
@@ -184,8 +185,9 @@ class Adapter:
         self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
         self.sub = 0                # page de l'EQ (0/1) ou rang du module en mode Plug-in
+        self.flash = None           # (texte, couleur, échéance) : changement de mode / d'aux / de module à montrer
         self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
-        self.param_hints = {}       # textes d'écran localisés (session) : eq_select, eq_none, plugin_select, plugin_none
+        self.param_hints = {}       # textes d'écran localisés (session) : messages EQ / Plug-in, noms de mode (flash_*)
         # SÉLECTION de l'opérateur, partagée avec ses navigateurs (app/console_operator.py) : Select la pose
         # (commande « select », la session l'écrit), la LED Select la montre, d'où qu'elle vienne.
         self.selected = None
@@ -486,12 +488,51 @@ class Adapter:
     def set_mode(self, mode, aux_bus=None, sub=0):
         if mode not in MODES:
             raise ValueError("unknown encoder mode: %r" % (mode,))
+        before = (self.mode, self.aux_bus if self.mode == "send" else None, self.sub if self.mode in PARAM_MODES else 0)
         self.mode = mode
         self.sub = max(0, int(sub or 0))
         if aux_bus in self.aux:
             self.aux_bus = aux_bus
         elif self.aux_bus not in self.aux:
             self.aux_bus = self.aux[0] if self.aux else None
+        after = (self.mode, self.aux_bus if self.mode == "send" else None, self.sub if self.mode in PARAM_MODES else 0)
+        if after != before and self.has_globals:
+            self._flash_mode()
+
+    def _flash_mode(self):
+        """Ce que règlent désormais les encodeurs, sur les 8 écrans pendant FLASH_S (demande de l'exploitant,
+        2026-10-20 : rien n'indiquait quel aux le bouton Send avait choisi)."""
+        h = self.param_hints
+        color = mcu.SCRIBBLE_COLORS["white"]
+        if self.mode == "send":
+            it = self.items.get(self.aux_bus) or {}
+            text = h.get("flash_send", "Sends: {name}").format(name=it.get("label") or self.aux_bus or "-")
+            color = mcu.scribble_color(it.get("color"))
+        elif self.mode == "eq":
+            text = h.get("flash_eq%d" % (self.sub % 2 + 1), "EQ")
+        elif self.mode == "plugin":
+            mods = self._plugin_modules()
+            m = mods[self.sub % len(mods)] if mods else None
+            text = h.get("flash_plugin", "Plug-in: {name}").format(
+                name=cp.MODULE_SHORT.get(m.get("type"), m.get("type")) if m else "-")
+        else:
+            text = h.get("flash_" + self.mode, self.mode.capitalize())
+        if self.mode in PARAM_MODES and self._param_target():
+            color = mcu.scribble_color(self.items[self._param_target()].get("color"))
+        self.flash = (text, color, self.now() + FLASH_S)
+
+    def assignment_text(self):
+        """2 caractères du mode : PN, TR, A1…A9 (aux), E1/E2 (page de l'EQ), P1… (module en Plug-in)."""
+        if self.mode == "send":
+            i = self.aux.index(self.aux_bus) + 1 if self.aux_bus in self.aux else 0
+            return ("A%d" % i if i < 10 else "%d" % i) if i else "A "
+        if self.mode == "eq":
+            return "E%d" % (self.sub % 2 + 1)
+        if self.mode == "plugin":
+            n = len(self._plugin_modules())
+            i = self.sub % n + 1 if n else 0
+            return ("P%d" % i if i < 10 else "%d" % i) if i else "P "
+        return {"pan": "PN", "trim": "TR"}.get(self.mode, "  ")
 
     def set_catalog(self, catalog):
         self.catalog = catalog if isinstance(catalog, dict) else {}
@@ -549,7 +590,15 @@ class Adapter:
 
     def _strip_view(self, ch, pv=None):
         """(haut, bas, couleur, couronne) de la voie `ch` — en mode EQ / Plug-in, le réglage de la tranche
-        sélectionnée (fond à SA couleur) ; un message d'écran court sur les huit écrans s'il n'y a rien."""
+        sélectionnée (fond à SA couleur) ; un message d'écran court sur les huit écrans s'il n'y a rien.
+        Pendant FLASH_S après un changement de mode : son nom, sur la ligne du haut des huit écrans."""
+        if self.flash is not None:
+            text, color, until = self.flash
+            if self.now() < until:
+                line = mcu.lcd_text(text)[:mcu.LCD_COLS].center(mcu.LCD_COLS)
+                w7 = mcu.SCRIBBLE_CELL
+                return line[ch * w7:(ch + 1) * w7], "", color, mcu.encode_ring(ch, 0)
+            self.flash = None
         if self._param_active():
             slots, msg = pv or self._param_slots()
             sid = self._param_target()
@@ -675,6 +724,8 @@ class Adapter:
         if self.has_globals:
             for i, m in enumerate(mcu.encode_timecode(self.clock)):
                 self._put(out, ("tc", i), m)
+            for i, m in enumerate(mcu.encode_assignment(self.assignment_text())):
+                self._put(out, ("assign", i), m)
         pv = self._param_slots() if self._param_active() else None
         for ch in range(self.n):
             sid = self.active_at(ch)
@@ -734,6 +785,8 @@ class Adapter:
                 self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], False))
             for i, m in enumerate(mcu.encode_timecode(w.get("clock") or "")):
                 self._put(out, ("tc", i), m)
+            for i, m in enumerate(mcu.encode_assignment("")):
+                self._put(out, ("assign", i), m)
         return out
 
     def meter_messages(self, peaks):
