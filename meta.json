@@ -1,7 +1,13 @@
 {
-  "version": "0.1.8",
-  "published_at": "2026-10-19",
+  "version": "0.1.9",
+  "published_at": "2026-10-20",
   "changes": {
+    "EQ et Plug-in sur les encodeurs (0.1.9)": [
+      "★ Le bouton EQ fait régler aux 8 encodeurs l'égaliseur de la tranche sélectionnée (Select ou clic dans la console) : fréquence et gain des 4 bandes ; un 2e appui passe au Q et au type de chaque bande (la LED EQ clignote). L'appui sur un encodeur met la bande en ou hors service.",
+      "★ Le bouton Plug-in fait de même avec ses traitements (filtre, compresseur, gate, ducker, limiteurs, retard, gain) : l'encodeur 1 choisit le traitement et son appui le contourne ; les encodeurs 2 à 8 règlent ses paramètres, l'appui remet la valeur par défaut. Un nouvel appui sur Plug-in passe au traitement suivant.",
+      "Les écrans montrent le réglage et sa valeur, sur fond de la couleur de la tranche réglée. Sans tranche sélectionnée, ils disent quoi faire. Les faders restent des faders.",
+      "Bornes, pas et valeurs par défaut viennent du catalogue de la console. Les deux modes sont aussi pilotables par les macros."
+    ],
     "Surface visible dans la console (0.1.8)": [
       "La console affiche dans sa barre les surfaces qui la pilotent et l'opérateur de chacune, pour qu'on sache de qui la surface suit la sélection."
     ],

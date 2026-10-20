@@ -52,12 +52,17 @@ valeur de la console, même inchangée. Un mouvement reçu sans toucher vaut tou
 Rafraîchissement : la vue faders porte `rev`, qui change à CHAQUE écriture acceptée ; `update_faders` dit
 quand il a changé (égalité seulement) et la session relit alors le document.
 """
+import textwrap
 import time
 
+from . import channel_params as cp
 from . import fader_law as fl
 from . import mcu
 
-MODES = ("pan", "trim", "send")
+MODES = ("pan", "trim", "send", "eq", "plugin")
+# Modes où les 8 encodeurs règlent la tranche SÉLECTIONNÉE (channel_params.py) — surface à boutons globaux
+# seulement : une extension liée garde ses voies, encodeurs inertes, plutôt que de répéter les mêmes réglages.
+PARAM_MODES = ("eq", "plugin")
 PFL_BUS_KINDS = ("group", "master", "aux", "matrix")   # PFL_KINDS de la console
 PAN_STEP = 0.02                 # par cran d'encodeur : -1..1 en 100 crans
 TRIM_STEP_DB = 0.25
@@ -178,6 +183,9 @@ class Adapter:
         self.gain, self.muted = {}, {}
         self.offset = 0             # index de la voie 0 dans self.slots
         self.mode, self.aux_bus = "pan", None
+        self.sub = 0                # page de l'EQ (0/1) ou rang du module en mode Plug-in
+        self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
+        self.param_hints = {}       # textes d'écran localisés (session) : eq_select, eq_none, plugin_select, plugin_none
         # SÉLECTION de l'opérateur, partagée avec ses navigateurs (app/console_operator.py) : Select la pose
         # (commande « select », la session l'écrit), la LED Select la montre, d'où qu'elle vienne.
         self.selected = None
@@ -206,7 +214,7 @@ class Adapter:
                     "kind": kind, "bus_kind": o.get("kind") if kind == "bus" else None,
                     "label": o.get("short") or o.get("label") or o["id"],
                     "color": o.get("color"),
-                    "fader": fad, "pan": pan, "trim": trim, "mute": mute,
+                    "fader": fad, "pan": pan, "trim": trim, "mute": mute, "chain": o.get("chain") or [],
                     "sends": {s.get("bus"): s for s in o.get("sends") or [] if isinstance(s, dict) and s.get("id")},
                 }
                 if fad is not None:
@@ -218,7 +226,7 @@ class Adapter:
         for v in self.doc.get("vcas") or []:
             if isinstance(v, dict) and v.get("id"):
                 items[v["id"]] = {"kind": "vca", "bus_kind": None, "label": v.get("short") or v.get("label") or v["id"],
-                                  "fader": None, "pan": None, "trim": None, "mute": None, "sends": {}}
+                                  "fader": None, "pan": None, "trim": None, "mute": None, "chain": [], "sends": {}}
                 self.gain[v["id"]] = fl.from_wire(v.get("level_db", 0.0))
                 self.muted[v["id"]] = bool(v.get("mute"))
         self.items = items
@@ -412,6 +420,8 @@ class Adapter:
                 writes.append(("set", path, fl.to_wire(db)))
             return writes, cmds
         if t == "encoder":
+            if self._param_active():
+                return self._param_turn(ch, int(ev.get("delta") or 0))
             sid = self.active_at(ch) if ch is not None else None
             if sid and self._can(sid):
                 writes += self._encoder(sid, int(ev.get("delta") or 0))
@@ -420,6 +430,8 @@ class Adapter:
             if not ev.get("pressed"):
                 return writes, cmds
             name = ev.get("name")
+            if name == "vpot_push" and ch is not None and self._param_active():
+                return self._param_push(ch), cmds
             if ch is not None:
                 sid = self.active_at(ch)
                 if not sid or not self._can(sid):
@@ -449,6 +461,11 @@ class Adapter:
                 if mode == "send" and self.mode == "send" and self.aux:
                     i = self.aux.index(self.aux_bus) if self.aux_bus in self.aux else -1
                     cmds.append(("mode", "send", self.aux[(i + 1) % len(self.aux)]))
+                elif mode == "eq" and self.mode == "eq":
+                    cmds.append(("mode", "eq", self.aux_bus, 1 - (self.sub % 2)))     # page suivante
+                elif mode == "plugin" and self.mode == "plugin":
+                    n = len(self._plugin_modules())
+                    cmds.append(("mode", "plugin", self.aux_bus, (self.sub + 1) % n if n else 0))
                 else:
                     cmds.append(("mode", mode, self.aux_bus))
             elif name in self.jump_buttons:
@@ -465,14 +482,90 @@ class Adapter:
                 cmds.append(("shift", 1))
         return writes, cmds
 
-    def set_mode(self, mode, aux_bus=None):
+    def set_mode(self, mode, aux_bus=None, sub=0):
         if mode not in MODES:
             raise ValueError("unknown encoder mode: %r" % (mode,))
         self.mode = mode
+        self.sub = max(0, int(sub or 0))
         if aux_bus in self.aux:
             self.aux_bus = aux_bus
         elif self.aux_bus not in self.aux:
             self.aux_bus = self.aux[0] if self.aux else None
+
+    def set_catalog(self, catalog):
+        self.catalog = catalog if isinstance(catalog, dict) else {}
+
+    # ── modes EQ / Plug-in : la tranche SÉLECTIONNÉE ─────────────────────────────────────────
+    def _param_active(self):
+        return self.has_globals and self.mode in PARAM_MODES
+
+    def _param_target(self):
+        """Tranche (ou bus) sélectionnée que règlent les encodeurs, ou None."""
+        sid = self.selected
+        return sid if sid in self.items and self.items[sid]["kind"] != "vca" else None
+
+    def _plugin_modules(self):
+        sid = self._param_target()
+        return cp.plugin_modules(self.items[sid]["chain"], self.catalog) if sid else []
+
+    def _param_slots(self):
+        """(8 emplacements ou None chacun, code du message d'écran ou None)."""
+        sid = self._param_target()
+        empty = [None] * self.n
+        if sid is None:
+            return empty, self.mode + "_select"
+        base, chain = self._base(sid), self.items[sid]["chain"]
+        if self.mode == "eq":
+            slots = cp.eq_slots(base, chain, self.catalog, self.sub % 2)
+        else:
+            mods = cp.plugin_modules(chain, self.catalog)
+            slots = cp.plugin_slots(base, mods[self.sub % len(mods)], self.catalog) if mods else None
+        if slots is None:
+            return empty, self.mode + "_none"
+        return (slots + empty)[:self.n], None
+
+    def _param_turn(self, ch, delta):
+        writes, cmds = [], []
+        sid = self._param_target()
+        if ch is None or not 0 <= ch < self.n or not sid or not self._can(sid):
+            return writes, cmds
+        slot = self._param_slots()[0][ch]
+        if slot is None:
+            return writes, cmds
+        if slot.get("module"):                # encodeur 1 en Plug-in : module précédent / suivant
+            n = len(self._plugin_modules())
+            if n > 1 and delta:
+                cmds.append(("mode", "plugin", self.aux_bus, (self.sub % n + (1 if delta > 0 else -1)) % n))
+            return writes, cmds
+        return cp.turn(slot, delta), cmds
+
+    def _param_push(self, ch):
+        sid = self._param_target()
+        if not 0 <= ch < self.n or not sid or not self._can(sid):
+            return []
+        slot = self._param_slots()[0][ch]
+        return cp.push(slot) if slot is not None else []
+
+    def _strip_view(self, ch, pv=None):
+        """(haut, bas, couleur, couronne) de la voie `ch` — en mode EQ / Plug-in, le réglage de la tranche
+        sélectionnée (fond à SA couleur) ; un message d'écran court sur les huit écrans s'il n'y a rien."""
+        if self._param_active():
+            slots, msg = pv or self._param_slots()
+            sid = self._param_target()
+            color = mcu.scribble_color((self.items.get(sid) or {}).get("color")) if sid else mcu.SCRIBBLE_COLORS["white"]
+            if msg:
+                wrapped = (textwrap.wrap(mcu.lcd_text(self.param_hints.get(msg, msg)), mcu.LCD_COLS) + ["", ""])[:2]
+                lines = "".join(x.ljust(mcu.LCD_COLS) for x in wrapped)
+                w7 = mcu.SCRIBBLE_CELL
+                return (lines[ch * w7:(ch + 1) * w7], lines[mcu.LCD_COLS + ch * w7:mcu.LCD_COLS + (ch + 1) * w7],
+                        color, mcu.encode_ring(ch, 0))
+            top, bottom = cp.text(slots[ch])
+            return top, bottom, color, cp.ring(ch, slots[ch])
+        sid = self.active_at(ch)
+        it = self.items.get(sid) or {}
+        if not sid:
+            return "", "", mcu.SCRIBBLE_COLORS["black"], self._ring(ch, None)
+        return it.get("label", ""), self._value_text(sid), mcu.scribble_color(it.get("color")), self._ring(ch, sid)
 
     def _base(self, sid):
         return ("strips." if self.items[sid]["kind"] == "strip" else "buses.") + sid
@@ -542,6 +635,8 @@ class Adapter:
             return fmt_pan(float(it["pan"].get("params", {}).get("pos", 0.0))) if it.get("pan") else ""
         if self.mode == "trim":
             return fmt_db(float(it["trim"].get("params", {}).get("gain_db", 0.0))) if it.get("trim") else ""
+        if self.mode != "send":           # EQ / Plug-in sur une extension liée : rien à montrer ici
+            return ""
         s = (it.get("sends") or {}).get(self.aux_bus) if it.get("kind") == "strip" else None
         if s is None:
             return ""
@@ -579,20 +674,19 @@ class Adapter:
         if self.has_globals:
             for i, m in enumerate(mcu.encode_timecode("")):
                 self._put(out, ("tc", i), m)
+        pv = self._param_slots() if self._param_active() else None
         for ch in range(self.n):
             sid = self.active_at(ch)
-            it = self.items.get(sid) or {}
             if not self.motor_suppressed(ch):
                 v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
+            top, bottom, color, ring = self._strip_view(ch, pv)
             if self.scribble:              # écran éteint (noir) pour une voie vide ou inerte
-                self._put(out, ("lcd", "s", ch), mcu.encode_scribble(
-                    ch, it.get("label", "") if sid else "", self._value_text(sid) if sid else "",
-                    mcu.scribble_color(it.get("color")) if sid else mcu.SCRIBBLE_COLORS["black"]))
+                self._put(out, ("lcd", "s", ch), mcu.encode_scribble(ch, top, bottom, color))
             else:
-                self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, it.get("label", "") if sid else "", self.device))
-                self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, self._value_text(sid) if sid else "", self.device))
-            self._put(out, ("ring", ch), self._ring(ch, sid))
+                self._put(out, ("lcd", 0, ch), mcu.encode_lcd_strip(ch, 0, top, self.device))
+                self._put(out, ("lcd", 1, ch), mcu.encode_lcd_strip(ch, 1, bottom, self.device))
+            self._put(out, ("ring", ch), ring)
             self._put(out, ("led", "solo", ch), mcu.encode_led(mcu.strip_note("solo", ch), bool(sid) and self.is_pfl(sid)))
             self._put(out, ("led", "mute", ch), mcu.encode_led(mcu.strip_note("mute", ch), bool(sid) and self.muted.get(sid, False)))
             self._put(out, ("led", "select", ch), mcu.encode_led(mcu.strip_note("select", ch), bool(sid) and sid == self.selected))
@@ -601,8 +695,9 @@ class Adapter:
             v = fl.db_to_14(self.gain.get(mid, NEG_INF)) if mid and self._fader_path(mid) else 0
             self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, v))
         if self.has_globals:
-            for btn, mode in self.mode_buttons.items():
-                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], self.mode == mode))
+            for btn, mode in self.mode_buttons.items():     # 2e page de l'EQ : la LED clignote
+                st = self.mode == mode and ("blink" if mode == "eq" and self.sub % 2 else True)
+                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], st))
         return out
 
     def _render_waiting(self, out):

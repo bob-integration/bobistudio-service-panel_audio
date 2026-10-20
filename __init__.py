@@ -314,7 +314,7 @@ def set_encoder_mode(surface_id, mode, aux=None):
         raise RuntimeError("mode d'encodeur inconnu : %s" % mode)
     sess = _session_of(surface_id)
     g = _groups.get(sess.group_key)
-    _groups.update(sess.group_key, mode=mode, aux=(aux or g.get("aux")))
+    _groups.update(sess.group_key, mode=mode, aux=(aux or g.get("aux")), sub=0)
     return True
 
 
@@ -337,7 +337,8 @@ def action_options(action_id, key, pid=None):
         from app.database import db_list_users
         return [{"value": str(u["id"]), "label": _user_label(u)} for u in db_list_users() or []]
     if key == "mode":
-        return [{"value": m, "label": m} for m in ("pan", "trim", "send")]
+        from .adapter import MODES
+        return [{"value": m, "label": m} for m in MODES]
     if key == "aux":
         out = [{"value": "", "label": "—"}]
         for c in consoles():

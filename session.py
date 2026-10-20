@@ -64,7 +64,7 @@ class Groups:
 
     @staticmethod
     def _new(start_offset=0):
-        return {"offset": max(0, int(start_offset)), "mode": "pan", "aux": None, "rev": 0}
+        return {"offset": max(0, int(start_offset)), "mode": "pan", "aux": None, "sub": 0, "rev": 0}
 
     def get(self, key, start_offset=0):
         with self.lock:
@@ -76,7 +76,7 @@ class Groups:
     def update(self, key, offset=None, **kw):
         with self.lock:
             st = self.g.setdefault(key, self._new())
-            st.update({k: v for k, v in kw.items() if k in ("mode", "aux")})
+            st.update({k: v for k, v in kw.items() if k in ("mode", "aux", "sub")})
             if offset is not None:
                 st["offset"] = max(0, int(offset))
             st["rev"] += 1
@@ -165,7 +165,7 @@ class Session:
         g = self.groups.get(self.group_key)
         return {"id": self.cfg.get("id"), "state": self.state, "error": self.error,
                 "connected": self.state == ST_CONNECTED, "page": self.page(),
-                "mode": g["mode"], "aux": g["aux"], "strips": self.adapter.page_ids(),
+                "mode": g["mode"], "aux": g["aux"], "sub": g.get("sub", 0), "strips": self.adapter.page_ids(),
                 "layout": self.layout_id, "layout_found": self.layout_found,
                 "read_only": not self.adapter.writable, "console_vmid": (self.console or {}).get("vmid"),
                 "listen_bus": self.adapter.listen,
@@ -316,6 +316,10 @@ class Session:
         self.console = c
         self.client = self.world.client(c, self.user)
         self.meters = self.world.meters(self.client)
+        self.adapter.set_catalog(self.world.catalog())
+        lang = self.world.lang(self.user)
+        self.adapter.param_hints = {k: self.world.text("lcd." + k, lang)
+                                    for k in ("eq_select", "eq_none", "plugin_select", "plugin_none")}
         try:
             self._load_doc()
         except Exception as e:
@@ -364,7 +368,7 @@ class Session:
         self.adapter.load_doc(doc)
         self._refresh_rights()
         g = self.groups.get(self.group_key)
-        self.adapter.set_mode(g["mode"], g["aux"])
+        self.adapter.set_mode(g["mode"], g["aux"], g.get("sub", 0))
 
     def _lose_console(self, err):
         self.client = None
@@ -384,7 +388,7 @@ class Session:
         elif c[0] == "shift":
             self.groups.shift(self.group_key, c[1], self.adapter.slot_count())
         elif c[0] == "mode":
-            self.groups.update(self.group_key, mode=c[1], aux=c[2])
+            self.groups.update(self.group_key, mode=c[1], aux=c[2], sub=c[3] if len(c) > 3 else 0)
         elif c[0] == "goto":
             self.groups.update(self.group_key, offset=c[1])
 
@@ -397,9 +401,9 @@ class Session:
         if off != self.adapter.offset:
             self.adapter.set_offset(off)
             self.meter_seq = None
-        if g["mode"] != self.adapter.mode or g["aux"] != self.adapter.aux_bus:
+        if (g["mode"], g["aux"], g.get("sub", 0)) != (self.adapter.mode, self.adapter.aux_bus, self.adapter.sub):
             try:
-                self.adapter.set_mode(g["mode"], g["aux"])
+                self.adapter.set_mode(g["mode"], g["aux"], g.get("sub", 0))
             except ValueError:
                 pass
 
@@ -480,6 +484,15 @@ class RealWorld:
     def meters(self, client):
         from .meters import ConsoleMetersSource
         return ConsoleMetersSource(client)
+
+    def catalog(self):
+        """Catalogue des modules de la console (bornes des réglages EQ / Plug-in) — le fichier que son
+        manifeste déclare (`param_tree.by_id.catalog`), lu comme le fait l'arbre des macros."""
+        from app import plugins
+        from app.param_tree_id import _load_catalog
+        from .console_client import CONSOLE_TYPE
+        m = plugins.get(CONSOLE_TYPE) or {}
+        return _load_catalog(m.get("_dir"), ((m.get("param_tree") or {}).get("by_id") or {}).get("catalog"))
 
     def perms(self, user):
         from app import auth

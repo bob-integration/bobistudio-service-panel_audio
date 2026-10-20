@@ -24,7 +24,9 @@ PROFILES = {
         "lcd": "scribble",
         # Bouton global → mode d'encodeur. La convention n'a pas de bouton « trim » : on prend le
         # bouton d'affectation « piste », le plus proche par l'esprit. À revoir devant l'appareil.
-        "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send"},
+        # EQ / Plug-in : les 8 encodeurs règlent la tranche sélectionnée (channel_params.py, 2026-10-20).
+        "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send",
+                         "assign_eq": "eq", "assign_plugin": "plugin"},
         # Raccourcis : première banque qui contient une tranche / un bus (adapter.first_bank_of).
         "jump_buttons": {"view_tracks": "strip", "view_buses": "bus"},
     },

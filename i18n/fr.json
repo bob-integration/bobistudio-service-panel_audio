@@ -74,5 +74,9 @@
   "service.control_surface.lcd.console_not_set": "Configurez une console à piloter dans les réglages de Bobi.Studio",
   "service.control_surface.lcd.no_operator": "Rattachez un opérateur à cette surface dans les réglages de Bobi.Studio",
   "service.control_surface.lcd.console_offline": "Console hors ligne : en attente de sa mise en service",
-  "service.control_surface.lcd.waiting": "En attente de la console"
+  "service.control_surface.lcd.waiting": "En attente de la console",
+  "service.control_surface.lcd.eq_select": "EQ : appuyez sur Select d'une tranche pour régler son égaliseur",
+  "service.control_surface.lcd.eq_none": "EQ : cette tranche n'a pas d'égaliseur",
+  "service.control_surface.lcd.plugin_select": "Plug-in : appuyez sur Select d'une tranche pour régler ses traitements",
+  "service.control_surface.lcd.plugin_none": "Plug-in : cette tranche n'a aucun traitement réglable ici"
 }

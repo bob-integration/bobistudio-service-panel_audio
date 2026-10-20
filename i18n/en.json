@@ -74,5 +74,9 @@
   "service.control_surface.lcd.console_not_set": "Select a console to control in the Bobi.Studio settings",
   "service.control_surface.lcd.no_operator": "Attach an operator to this surface in the Bobi.Studio settings",
   "service.control_surface.lcd.console_offline": "Console offline: waiting for it to come into service",
-  "service.control_surface.lcd.waiting": "Waiting for the console"
+  "service.control_surface.lcd.waiting": "Waiting for the console",
+  "service.control_surface.lcd.eq_select": "EQ: press Select on a channel to adjust its equaliser",
+  "service.control_surface.lcd.eq_none": "EQ: this channel has no equaliser",
+  "service.control_surface.lcd.plugin_select": "Plug-in: press Select on a channel to adjust its processing",
+  "service.control_surface.lcd.plugin_none": "Plug-in: this channel has no processing adjustable here"
 }
