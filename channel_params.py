@@ -5,7 +5,7 @@
 
 """Modes EQ et Plug-in : les 8 encodeurs règlent la tranche SÉLECTIONNÉE (décidé 2026-10-20).
 
-La sélection est celle de l'opérateur (Select ou clic dans le navigateur, app/console_operator.py) ; les
+La sélection est celle de l'opérateur (Select ou clic dans le navigateur, services/audio/console_operator.py) ; les
 faders restent des faders. Ce module ne fait que DÉCRIRE les 8 emplacements d'encodeur — l'adaptateur
 décide quand s'en servir.
 

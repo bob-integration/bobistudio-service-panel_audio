@@ -6,7 +6,7 @@
 """Adaptateur console ↔ surface — la LOGIQUE, sans entrée/sortie.
 
 Entrées : le document de la console (/doc?live=1, pour les CHEMINS et les valeurs), la vue faders
-(/doc?faders=1), la RÉPARTITION suivie (déjà résolue par l'orchestrateur, app/console_operator.py), les
+(/doc?faders=1), la RÉPARTITION suivie (déjà résolue par l'orchestrateur, services/audio/console_operator.py), les
 événements décodés de la surface (mcu.decode), les mesures. Sorties : des ÉCRITURES pour la console
 (`("set", chemin, valeur)` / `("mute", id, on)`), des COMMANDES de groupe (pages, mode d'encodeur) et des
 messages MIDI. Le fil de la session (session.py) fait les entrées/sorties ; tout ce qui se décide se
@@ -245,7 +245,7 @@ class Adapter:
         self.macro_running = set()  # rangs des touches dont la macro tourne (posé par la session)
         self.catalog = {}           # catalogue de la console (modules.json) : bornes des réglages EQ / Plug-in
         self.param_hints = {}       # textes d'écran localisés (session) : messages EQ / Plug-in, noms de mode (flash_*)
-        # SÉLECTION de l'opérateur, partagée avec ses navigateurs (app/console_operator.py) : Select la pose
+        # SÉLECTION de l'opérateur, partagée avec ses navigateurs (services/audio/console_operator.py) : Select la pose
         # (commande « select », la session l'écrit), la LED Select la montre, d'où qu'elle vienne.
         self.selected = None
         self.writable = True

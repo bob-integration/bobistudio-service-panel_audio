@@ -1,7 +1,10 @@
 {
-  "version": "0.1.17",
-  "published_at": "2026-10-20",
+  "version": "0.1.18",
+  "published_at": "2026-10-23",
   "changes": {
+    "Console audio dans son service (0.1.18)": [
+      "Les vues d'opérateur (monitoring, répartitions, sélection) sont lues dans le service audio (services/audio), sorti du cœur le 2026-10-23. Aucun changement de comportement."
+    ],
     "Touches de fonction F1 à F8 (0.1.17)": [
       "★ Chaque touche F1 à F8 reçoit, dans les réglages de la surface, une fonction toute faite ou une macro : scène suivante, scène précédente, éteindre tous les PFL, atténuation, coupure ou mono du monitoring de la surface, ou n'importe quelle macro.",
       "La LED de la touche suit l'état de sa fonction (atténuation, coupure, mono, un PFL allumé) ; pour une macro, elle reste allumée tant que la macro tourne, d'où qu'elle ait été lancée.",

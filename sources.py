@@ -5,7 +5,7 @@
 
 """Ce que la surface demande à l'ORCHESTRATEUR sur l'opérateur : son monitoring, ses répartitions.
 
-Contrat de la session Audio (app/console_operator.py, 2026-10-17 — fonctions Python appelables sans
+Contrat de la session Audio (services/audio/console_operator.py, 2026-10-17 — fonctions Python appelables sans
 contexte de requête ; doc, scope, get et granted injectables pour les tests) :
 
   monitor_for(vmid, user_id)         → {assigned, default, current, choice, listens:[{id, label}]}
@@ -45,7 +45,7 @@ class OperatorSource:
 
 
 class ConsoleOperatorSource(OperatorSource):
-    """Les fonctions de app/console_operator.py. `doc`, `scope`, `get`, `granted` sont passés tels quels
+    """Les fonctions de services/audio/console_operator.py. `doc`, `scope`, `get`, `granted` sont passés tels quels
     (None = la base et le document persisté — le cas réel) : les tests injectent les leurs et
     exercent ainsi le VRAI code de résolution, pas une copie."""
 
@@ -54,24 +54,24 @@ class ConsoleOperatorSource(OperatorSource):
         self.granted = granted
 
     def monitor(self, console, user):
-        from app import console_operator as co
+        from services.audio import console_operator as co
         return co.monitor_for(console["vmid"], (user or {}).get("id"), **self.kw)
 
     def arrangements(self, console, user):
-        from app import console_operator as co
+        from services.audio import console_operator as co
         return co.arrangements_for(console["vmid"], (user or {}).get("id"), granted=self.granted, **self.kw)
 
     def whole(self, console, user, page_size):
-        from app import console_operator as co
+        from services.audio import console_operator as co
         return co.whole_console_for(console["vmid"], (user or {}).get("id"), int(page_size),
                                     granted=self.granted, **self.kw)
 
     def selection(self, console, user):
-        from app import console_operator as co
+        from services.audio import console_operator as co
         return co.selection_for(console["vmid"], (user or {}).get("id"), scope=self.kw["scope"])
 
     def select(self, console, user, eid):
-        from app import console_operator as co
+        from services.audio import console_operator as co
         return co.select_for(console["vmid"], (user or {}).get("id"), eid, scope=self.kw["scope"])
 
 

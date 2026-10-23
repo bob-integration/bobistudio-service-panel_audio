@@ -12,7 +12,7 @@ cf. « Identité d'un conteneur » du CLAUDE.md) et à UN opérateur : elle agit
 la console) et son PFL va dans SON monitoring. Plusieurs surfaces du même opérateur sur la même
 console forment une surface élargie : pages consécutives (1-8, 9-16), mode d'encodeur commun.
 La surface suit une RÉPARTITION de la console (pages mêlant tranches, bus et VCA, résolues par
-app/console_operator.py), la disposition générale par défaut.
+services/audio/console_operator.py), la disposition générale par défaut.
 
 ENCHAÎNEMENT DES SURFACES D'UN MÊME OPÉRATEUR (décision de l'exploitant, docs/chantiers/
 CONSOLE_MEMOIRES.md : « liées (bancs consécutifs) ou indépendantes, au choix par surface ») :
@@ -207,7 +207,7 @@ def publish_surface_arrangements(surfaces=None):
     écrire cette clé : elle est réécrite entière, jamais fusionnée."""
     from app.database import db_get_setting, db_set_setting
     from app import plugin_zones
-    from app.console_operator import SURFACE_PREFIX
+    from services.audio.console_operator import SURFACE_PREFIX
     from .console_client import resolve_console
     surfaces = _surfaces() if surfaces is None else surfaces
     now = {}
