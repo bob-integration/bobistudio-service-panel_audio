@@ -19,6 +19,8 @@ Seule l'INTERFACE est livrée, plus un transport FACTICE pour les tests.
 """
 import collections
 import logging
+import os
+import select
 import socket
 import threading
 import time
@@ -276,8 +278,134 @@ class NetworkTransport(Transport):
         return out
 
 
-# Transports disponibles, par nom (cf. profils). « network » : mode réseau natif, mesuré le 2026-10-19.
-TRANSPORTS = {"network": NetworkTransport}
+SND_DIR = "/dev/snd"
+ASOUND_DIR = "/proc/asound"
+
+
+def usb_midi_ports(snd_dir=SND_DIR, asound_dir=ASOUND_DIR):
+    """Ports MIDI bruts de CETTE machine : [{"dev", "card_id", "name"}]. `name` = nom long de la carte
+    (« X-TOUCH COMPACT »), `card_id` = son identifiant ALSA (« COMPACT »)."""
+    import re
+    out = []
+    try:
+        names = sorted(os.listdir(snd_dir))
+    except OSError:
+        return out
+    for n in names:
+        m = re.match(r"^midiC(\d+)D(\d+)$", n)
+        if not m:
+            continue
+        card = int(m.group(1))
+
+        def _read(rel):
+            try:
+                with open(os.path.join(asound_dir, "card%d" % card, rel), encoding="utf-8", errors="replace") as f:
+                    return f.readline().strip()
+            except OSError:
+                return ""
+        out.append({"dev": os.path.join(snd_dir, n), "card_id": _read("id"),
+                    "name": _read("midi%s" % m.group(2)) or _read("id")})
+    return out
+
+
+class UsbMidiTransport(Transport):
+    """Surface branchée en USB sur le CONTRÔLEUR (installation tout-en-un, 2026-10-26 : surface compacte
+    sur la Z8) : port MIDI brut ALSA (`/dev/snd/midiCxDy`), MCU tel quel dans les deux sens.
+    `host` = nom (ou partie du nom) du port, sans casse ; vide = le seul port MIDI de la machine. Pas
+    d'appel périodique en USB : la liaison tombe quand le port disparaît (débranchement)."""
+
+    name = "usb"
+
+    def __init__(self, host=None, port=None, ports=usb_midi_ports):
+        self.host = str(host or "").strip()
+        self._ports = ports
+        self.dev = None
+        self.fd = None
+        self._parser = None
+        self._open = False
+        self._buf = collections.deque()
+
+    def _pick(self):
+        ports = self._ports()
+        want = self.host.lower()
+        if want:
+            hit = [p for p in ports if want in p["name"].lower() or want == p["card_id"].lower()
+                   or want == p["dev"]]
+        else:
+            hit = ports
+        if not hit:
+            raise TransportError("no USB MIDI port%s on this controller" % (" matching %r" % self.host if want else ""))
+        if len(hit) > 1:
+            raise TransportError("several USB MIDI ports (%s): name the one to use"
+                                 % ", ".join(p["name"] for p in hit))
+        return hit[0]["dev"]
+
+    def open(self):
+        from .mcu import MidiParser
+        self._parser = MidiParser()
+        self.dev = self._pick()
+        try:
+            self.fd = os.open(self.dev, os.O_RDWR | os.O_NONBLOCK)
+        except OSError as e:
+            raise TransportError("open %s: %s" % (self.dev, e))
+        self._buf.clear()
+        self._open = True
+
+    def close(self):
+        self._open = False
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = None
+
+    def is_open(self):
+        return self._open
+
+    def _fail(self, what, e):
+        self.close()
+        raise TransportError("%s %s: %s" % (what, self.dev, e))
+
+    def send(self, messages):
+        if not self._open:
+            raise TransportError("link down")
+        data = b"".join(bytes(m) for m in messages)
+        while data:
+            try:
+                n = os.write(self.fd, data)
+            except BlockingIOError:
+                select.select([], [self.fd], [], 0.05)
+                continue
+            except OSError as e:
+                self._fail("write", e)
+            data = data[n:]
+
+    def receive(self, timeout):
+        if not self._open:
+            raise TransportError("link down")
+        try:
+            r, _w, _x = select.select([self.fd], [], [], timeout or 0)
+        except (OSError, ValueError) as e:
+            self._fail("poll", e)
+        while r:
+            try:
+                chunk = os.read(self.fd, 4096)
+            except BlockingIOError:
+                break
+            except OSError as e:                 # débranchement : ENODEV / EIO
+                self._fail("read", e)
+            if not chunk:
+                self._fail("read", "end of file")
+            self._buf.extend(self._parser.feed(chunk))
+        out = list(self._buf)
+        self._buf.clear()
+        return out
+
+
+# Transports disponibles, par nom (cf. profils). « network » : mode réseau natif, mesuré le 2026-10-19 ;
+# « usb » : port MIDI brut du contrôleur (2026-10-26).
+TRANSPORTS = {"network": NetworkTransport, "usb": UsbMidiTransport}
 
 
 def make(name, host, port):

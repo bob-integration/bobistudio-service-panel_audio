@@ -1,7 +1,13 @@
 {
-  "version": "0.1.18",
-  "published_at": "2026-10-23",
+  "version": "0.1.19",
+  "published_at": "2026-10-26",
   "changes": {
+    "Surface USB branchée sur le contrôleur (0.1.19)": [
+      "★ Nouveau profil « Surface compacte 8 faders + master, USB (MCU) » : la surface se branche en USB sur le contrôleur (installation tout-en-un) et se règle en mode MCU. Le champ adresse nomme alors le port MIDI (vide = le seul branché) ; plusieurs ports sans nom = refus qui les cite.",
+      "Débrancher la surface fait tomber la liaison (« injoignable »), qui se rétablit seule au rebranchement.",
+      "Une surface sans écran ni afficheur à 7 segments ne reçoit plus aucune commande d'écran.",
+      "Touches globales de ce modèle pas encore mesurées sur l'appareil : convention MCU par défaut, une touche inconnue est notée une fois au journal."
+    ],
     "Console audio dans son service (0.1.18)": [
       "Les vues d'opérateur (monitoring, répartitions, sélection) sont lues dans le service audio (services/audio), sorti du cœur le 2026-10-23. Aucun changement de comportement."
     ],

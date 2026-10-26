@@ -215,6 +215,8 @@ class Adapter:
         self.device = int(profile.get("device", mcu.DEVICE_MAIN))
         self.scribble = profile.get("lcd") == "scribble"
         self.native_segments = profile.get("segments") == "native"
+        self.no_lcd = profile.get("lcd") == "none"                 # surface sans écran : rien à envoyer
+        self.no_segments = profile.get("segments") == "none"       # ni afficheur à 7 segments
         self.mode_buttons = dict(profile.get("mode_buttons") or {})
         self.jump_buttons = dict(profile.get("jump_buttons") or {})
         self.now = now
@@ -876,7 +878,9 @@ class Adapter:
                 v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
             top, bottom, color, ring = self._strip_view(ch, pv)
-            if self.scribble:              # écran éteint (noir) pour une voie vide ou inerte ; polarité inversée en Trim : bas en négatif
+            if self.no_lcd:
+                pass
+            elif self.scribble:            # écran éteint (noir) pour une voie vide ou inerte ; polarité inversée en Trim : bas en négatif
                 inv = self.mode == "trim" and not self._param_active() and bool(sid) and self.trim_inverted(sid)
                 self._put(out, ("lcd", "s", ch), mcu.encode_scribble(ch, top, bottom, color, invert_bottom=inv))
             else:
@@ -902,6 +906,8 @@ class Adapter:
     def _put_digits(self, out, assign, clock):
         """Afficheur d'affectation (2) et afficheur de temps (10), dans la forme du profil. En mode réseau natif,
         seule l'affectation a une commande connue : l'heure n'y est pas affichée (cf. mcu.CC_SEGMENTS)."""
+        if self.no_segments:
+            return
         if self.native_segments:
             for i, m in enumerate(mcu.encode_segments(assign)):
                 self._put(out, ("seg", i), m)
@@ -919,7 +925,9 @@ class Adapter:
         w = self.waiting
         phase = self.now() / WAIT_SCROLL_S
         lines = mcu.marquee(w.get("top", ""), phase) + mcu.marquee(w.get("bottom", ""), phase)
-        if self.scribble:                  # la ligne de 56 découpée en 8 écrans de 7
+        if self.no_lcd:
+            pass
+        elif self.scribble:                # la ligne de 56 découpée en 8 écrans de 7
             w7 = mcu.SCRIBBLE_CELL
             for ch in range(self.n):
                 self._put(out, ("wait", "lcd", ch), mcu.encode_scribble(

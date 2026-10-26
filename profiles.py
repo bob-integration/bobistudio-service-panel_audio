@@ -41,6 +41,18 @@ PROFILES = {
         "mode_buttons": {},
         "jump_buttons": {},
     },
+    # Surface compacte USB (2026-10-26, branchée sur la Z8) : 8 tranches + master, encodeurs à couronne, ni
+    # écran ni afficheur à 7 segments, en mode MCU. Branchée sur le CONTRÔLEUR : port MIDI brut (transport
+    # « usb »). Boutons globaux et notes des touches NON mesurés : la convention MCU par défaut, une touche
+    # inconnue est notée une fois au journal (cf. adapter) — à corriger devant l'appareil.
+    "compact_8_usb": {
+        "protocol": "mcu", "strips": 8, "master": True, "globals": True,
+        "device": 0x14, "transport": "usb", "default_port": 0,
+        "lcd": "none", "segments": "none",
+        "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send",
+                         "assign_eq": "eq", "assign_plugin": "plugin"},
+        "jump_buttons": {"view_tracks": "strip", "view_buses": "bus"},
+    },
 }
 
 DEFAULT_PROFILE = "motor_fader_8"

@@ -23,6 +23,7 @@
             <span>{{ _('service.control_surface.enabled') }}</span></label>
         <p class="meta" id="cs_standby" style="display:none">{{ _('service.control_surface.standby') }}</p>
         <p class="meta">{{ _('service.control_surface.transport_note') }}</p>
+        <p class="meta">{{ _('service.control_surface.transport_note_usb') }}</p>
     </div>
 
     <h2 style="margin-top:var(--space-5)">{{ _('service.control_surface.surfaces') }}</h2>
@@ -36,9 +37,9 @@
                 <input type="text" id="cs_f_name" maxlength="64"></div>
             <div class="field"><label for="cs_f_profile">{{ _('service.control_surface.f_profile') }}</label>
                 <select id="cs_f_profile"></select></div>
-            <div class="field"><label for="cs_f_host">{{ _('service.control_surface.f_host') }}</label>
+            <div class="field"><label for="cs_f_host" id="cs_f_host_lab">{{ _('service.control_surface.f_host') }}</label>
                 <input type="text" id="cs_f_host" inputmode="url" autocapitalize="off" autocorrect="off"></div>
-            <div class="field"><label for="cs_f_port">{{ _('service.control_surface.f_port') }}</label>
+            <div class="field" id="cs_f_port_row"><label for="cs_f_port">{{ _('service.control_surface.f_port') }}</label>
                 <input type="number" id="cs_f_port" min="0" max="65535" inputmode="numeric"></div>
             <div class="field"><label for="cs_f_console">{{ _('service.control_surface.f_console') }}</label>
                 <select id="cs_f_console" onchange="csFillListens()"></select></div>
@@ -158,6 +159,11 @@
     const prof = (OPTS.profiles || []).find((p) => p.id === $('cs_f_profile').value);
     $('cs_f_fixed_row').style.display = prof && prof.master ? '' : 'none';
     $('cs_fkeys_box').style.display = prof && prof.globals ? '' : 'none';
+    // USB : la surface est branchée sur ce contrôleur — le champ adresse nomme le port MIDI, pas de port réseau.
+    const usb = !!(prof && prof.transport === 'usb');
+    $('cs_f_host_lab').textContent = T(usb ? 'f_host_usb' : 'f_host');
+    $('cs_f_host').placeholder = usb ? T('f_host_usb_ph') : '';
+    $('cs_f_port_row').style.display = usb ? 'none' : '';
     const c = (OPTS.consoles || []).find((x) => x.ref === $('cs_f_console').value) || {};
     const cur = EDIT && EDIT.fixed_fader != null ? EDIT.fixed_fader : 'pgm';
     const items = [{ value: 'pgm', label: T('fixed.pgm') }, { value: 'monitor', label: T('fixed.monitor') }]
