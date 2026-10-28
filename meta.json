@@ -1,7 +1,12 @@
 {
-  "version": "0.1.19",
-  "published_at": "2026-10-26",
+  "version": "0.1.20",
+  "published_at": "2026-10-28",
   "changes": {
+    "Touches de la surface compacte (0.1.20)": [
+      "★ Touches mesurées sur l'appareil : LAYER A / LAYER B changent de banque (−/+), comme l'encodeur 15 ; MAIN bascule entre les tranches et les bus, et s'allume quand des bus sont affichés.",
+      "★ Les 6 touches de transport (◀◀, ▶▶, LOOP, ●, ■, ▶) sont assignables dans les réglages de la surface, comme F1-F8 : une fonction toute faite ou une macro, LED comprise.",
+      "Les appuis des encodeurs 9 à 14 choisissent le mode des encodeurs (Trim, Aux, Pan, Plug-in, EQ)."
+    ],
     "Surface USB branchée sur le contrôleur (0.1.19)": [
       "★ Nouveau profil « Surface compacte 8 faders + master, USB (MCU) » : la surface se branche en USB sur le contrôleur (installation tout-en-un) et se règle en mode MCU. Le champ adresse nomme alors le port MIDI (vide = le seul branché) ; plusieurs ports sans nom = refus qui les cite.",
       "Débrancher la surface fait tomber la liaison (« injoignable »), qui se rétablit seule au rebranchement.",

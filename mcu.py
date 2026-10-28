@@ -90,6 +90,16 @@ NOTE_VIEW_BUSES = 0x43
 # (2026-10-20). Numéros de la documentation publique ; une note inconnue est journalisée (session) pour la capture.
 NOTE_F1 = 0x36
 FUNCTION_KEYS = 8
+# Rangée transport de la convention. Mesurée sur la surface compacte USB en mode MCU (2026-10-28) : ses deux
+# touches LAYER A/B envoient 0x54/0x55 (marqueur/nudge de la convention), LOOP envoie 0x56 (cycle).
+NOTE_MARKER = 0x54
+NOTE_NUDGE = 0x55
+NOTE_CYCLE = 0x56
+NOTE_REWIND = 0x5B
+NOTE_FAST_FORWARD = 0x5C
+NOTE_STOP = 0x5D
+NOTE_PLAY = 0x5E
+NOTE_RECORD = 0x5F
 
 CC_VPOT = 0x10                          # rotation : 0x10 + voie
 CC_VPOT_RING = 0x30                     # couronne : 0x30 + voie
@@ -116,6 +126,8 @@ GLOBAL_BUTTONS = {
     NOTE_CHANNEL_RIGHT: "channel_right", NOTE_FLIP: "flip", NOTE_GLOBAL: "global",
     NOTE_VIEW_AUDIO_TRACKS: "view_tracks", NOTE_VIEW_BUSES: "view_buses",
     **{NOTE_F1 + i: "f%d" % (i + 1) for i in range(FUNCTION_KEYS)},
+    NOTE_MARKER: "marker", NOTE_NUDGE: "nudge", NOTE_CYCLE: "cycle", NOTE_REWIND: "rewind",
+    NOTE_FAST_FORWARD: "fast_forward", NOTE_STOP: "stop", NOTE_PLAY: "play", NOTE_RECORD: "record",
 }
 GLOBAL_NOTES = {v: k for k, v in GLOBAL_BUTTONS.items()}
 STRIP_BUTTON_BASE = {name: base for base, name in _STRIP_BUTTONS}

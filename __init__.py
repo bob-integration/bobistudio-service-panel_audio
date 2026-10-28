@@ -519,7 +519,8 @@ def register_routes(bp):
         from app.database import db_list_users
         return jsonify({
             "profiles": [{"id": k, "protocol": v["protocol"], "strips": v["strips"], "master": v["master"],
-                          "globals": v["globals"], "transport": v.get("transport")}
+                          "globals": v["globals"], "transport": v.get("transport"),
+                          "fkey_labels": v.get("fkey_labels") or []}
                          for k, v in pf.PROFILES.items()],
             "consoles": consoles(),
             "users": [{"id": u["id"], "label": _user_label(u)} for u in db_list_users() or []],

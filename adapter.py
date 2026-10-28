@@ -219,6 +219,13 @@ class Adapter:
         self.no_segments = profile.get("segments") == "none"       # ni afficheur à 7 segments
         self.mode_buttons = dict(profile.get("mode_buttons") or {})
         self.jump_buttons = dict(profile.get("jump_buttons") or {})
+        # Touche physique → fonction (profil) ; les LED partent sur la note de la touche PHYSIQUE.
+        self.button_map = dict(profile.get("button_map") or {})
+        self.fkey_count = len(profile.get("fkey_labels") or ()) or mcu.FUNCTION_KEYS
+        self.led_notes = dict(mcu.GLOBAL_NOTES)
+        for phys, logical in self.button_map.items():
+            if phys in mcu.GLOBAL_NOTES:
+                self.led_notes[logical] = mcu.GLOBAL_NOTES[phys]
         self.now = now
         self.log = log
         self.doc = {}
@@ -490,6 +497,8 @@ class Adapter:
             return writes, cmds
         if t == "button":
             name = ev.get("name")
+            if ch is None:
+                name = self.button_map.get(name, name)
             if ch is not None:
                 self.sent.pop(("led", name, ch), None)
             else:
@@ -536,12 +545,17 @@ class Adapter:
                     cmds.append(("mode", "plugin", self.aux_bus, (self.sub + 1) % n if n else 0))
                 else:
                     cmds.append(("mode", mode, self.aux_bus))
-            elif fkey_index(name) is not None:
+            elif fkey_index(name) is not None and fkey_index(name) < self.fkey_count:
                 w, c = self._fkey_press(fkey_index(name))
                 writes += w
                 cmds += c
             elif name in self.jump_buttons:
                 i = self.first_bank_of(self.jump_buttons[name])
+                if i is not None:
+                    cmds.append(("goto", i))
+            elif name == "view_toggle":
+                # Bus affichés → retour aux tranches ; sinon → première banque qui contient un bus.
+                i = self.first_bank_of("strip" if self._buses_shown() else "bus")
                 if i is not None:
                     cmds.append(("goto", i))
             elif name == "bank_left":
@@ -553,6 +567,9 @@ class Adapter:
             elif name == "channel_right":
                 cmds.append(("shift", 1))
         return writes, cmds
+
+    def _buses_shown(self):
+        return any((self.items.get(sid) or {}).get("kind") == "bus" for sid in self.page_ids())
 
     # ── touches de fonction ──────────────────────────────────────────────────────────────────
     def set_fkeys(self, keys):
@@ -897,10 +914,12 @@ class Adapter:
         if self.has_globals:
             for btn, mode in self.mode_buttons.items():     # 2e page de l'EQ : la LED clignote
                 st = self.mode == mode and ("blink" if mode == "eq" and self.sub % 2 else True)
-                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], st))
-            for i in range(mcu.FUNCTION_KEYS):
+                self._put(out, ("led", btn), mcu.encode_led(self.led_notes[btn], st))
+            for i in range(self.fkey_count):
                 name = "f%d" % (i + 1)
-                self._put(out, ("led", name), mcu.encode_led(mcu.GLOBAL_NOTES[name], self.fkey_led(i)))
+                self._put(out, ("led", name), mcu.encode_led(self.led_notes[name], self.fkey_led(i)))
+            if "view_toggle" in self.led_notes:             # MAIN allumée = bus affichés
+                self._put(out, ("led", "view_toggle"), mcu.encode_led(self.led_notes["view_toggle"], self._buses_shown()))
         return out
 
     def _put_digits(self, out, assign, clock):
@@ -949,7 +968,7 @@ class Adapter:
             self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, 0))
         if self.has_globals:
             for btn in self.mode_buttons:
-                self._put(out, ("led", btn), mcu.encode_led(mcu.GLOBAL_NOTES[btn], False))
+                self._put(out, ("led", btn), mcu.encode_led(self.led_notes[btn], False))
             self._put_digits(out, "", w.get("clock") or "")
         return out
 

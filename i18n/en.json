@@ -106,5 +106,12 @@
   "service.control_surface.lcd.flash_macro": "Macro|{name}",
   "service.control_surface.lcd.macro_busy": "Macro|already|running",
   "service.control_surface.lcd.macro_denied": "Macro|denied",
-  "service.control_surface.lcd.macro_missing": "Macro|missing"
+  "service.control_surface.lcd.macro_missing": "Macro|missing",
+  "service.control_surface.fkeys_transport": "Transport keys",
+  "service.control_surface.key.rewind": "Rewind ◀◀",
+  "service.control_surface.key.fast_forward": "Fast forward ▶▶",
+  "service.control_surface.key.cycle": "Loop (LOOP)",
+  "service.control_surface.key.record": "Record ●",
+  "service.control_surface.key.stop": "Stop ■",
+  "service.control_surface.key.play": "Play ▶"
 }

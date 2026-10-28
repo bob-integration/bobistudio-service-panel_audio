@@ -43,15 +43,23 @@ PROFILES = {
     },
     # Surface compacte USB (2026-10-26, branchée sur la Z8) : 8 tranches + master, encodeurs à couronne, ni
     # écran ni afficheur à 7 segments, en mode MCU. Branchée sur le CONTRÔLEUR : port MIDI brut (transport
-    # « usb »). Boutons globaux et notes des touches NON mesurés : la convention MCU par défaut, une touche
-    # inconnue est notée une fois au journal (cf. adapter) — à corriger devant l'appareil.
+    # « usb »). Touches mesurées devant l'appareil le 2026-10-28 : celles qui n'envoient rien (rotation des
+    # encodeurs 9-14, appui des 15-16) n'ont évidemment aucune fonction.
     "compact_8_usb": {
         "protocol": "mcu", "strips": 8, "master": True, "globals": True,
         "device": 0x14, "transport": "usb", "default_port": 0,
         "lcd": "none", "segments": "none",
+        # Les appuis des encodeurs 9 à 14 envoient les notes d'affectation 0x28-0x2D (mesuré 2026-10-28).
         "mode_buttons": {"assign_pan": "pan", "assign_track": "trim", "assign_send": "send",
                          "assign_eq": "eq", "assign_plugin": "plugin"},
         "jump_buttons": {"view_tracks": "strip", "view_buses": "bus"},
+        # Touches physiques → fonction (décidé 2026-10-28) : LAYER A/B = banque −/+ (l'encodeur 15 le fait
+        # aussi), MAIN (flip) = bascule tranches ↔ bus, les 6 touches transport = touches assignables
+        # (fonction ou macro, comme F1-F8) dans l'ordre de la façade.
+        "button_map": {"marker": "bank_left", "nudge": "bank_right", "flip": "view_toggle",
+                       "rewind": "f1", "fast_forward": "f2", "cycle": "f3",
+                       "record": "f4", "stop": "f5", "play": "f6"},
+        "fkey_labels": ["rewind", "fast_forward", "cycle", "record", "stop", "play"],
     },
 }
 

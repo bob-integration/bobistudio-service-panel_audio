@@ -159,6 +159,15 @@
     const prof = (OPTS.profiles || []).find((p) => p.id === $('cs_f_profile').value);
     $('cs_f_fixed_row').style.display = prof && prof.master ? '' : 'none';
     $('cs_fkeys_box').style.display = prof && prof.globals ? '' : 'none';
+    // Surface sans F1-F8 (compacte) : les touches assignables sont celles que nomme le profil (transport).
+    const labs = (prof && prof.fkey_labels) || [];
+    $('cs_fkeys_box').querySelector('h3').textContent = T(labs.length ? 'fkeys_transport' : 'fkeys');
+    for (let i = 0; i < 8; i++) {
+      const sel = $('cs_fk' + i);
+      if (!sel) continue;
+      sel.closest('.field').style.display = !labs.length || i < labs.length ? '' : 'none';
+      sel.closest('.field').querySelector('label').textContent = labs[i] ? T('key.' + labs[i]) : 'F' + (i + 1);
+    }
     // USB : la surface est branchée sur ce contrôleur — le champ adresse nomme le port MIDI, pas de port réseau.
     const usb = !!(prof && prof.transport === 'usb');
     $('cs_f_host_lab').textContent = T(usb ? 'f_host_usb' : 'f_host');
