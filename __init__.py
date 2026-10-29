@@ -117,6 +117,11 @@ def normalize_surface(data, base=None):
         s["fixed_fader"] = ff                                           # fader fixe : "" pgm monitor bus:<id> vca:<id>
     if "fkeys" in d or not base:
         s["fkeys"] = normalize_fkeys(d.get("fkeys"))                   # touches F1-F8 : fonction ou macro
+    if "motor_follows" in d or not base:
+        mf = d.get("motor_follows", list(ad.MOTOR_FOLLOWS_DEFAULT))
+        if not isinstance(mf, list) or any(x not in ad.MOTOR_FOLLOWS for x in mf):
+            raise ConfigError("bad_motor_follows")
+        s["motor_follows"] = [x for x in ad.MOTOR_FOLLOWS if x in mf]   # ce que le moteur ajoute à la consigne
     if "linked" in d or not base:
         s["linked"] = bool(d.get("linked", True))                       # liée à ses voisines (bancs consécutifs)
     if "enabled" in d or not base:

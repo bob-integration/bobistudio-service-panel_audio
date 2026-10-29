@@ -120,6 +120,7 @@ class Session:
         self.adapter.listen_override = str(cfg.get("listen_bus") or "")
         self.adapter.set_fixed_fader(cfg.get("fixed_fader"))   # absent (surface d'avant le réglage) = PGM
         self.adapter.set_fkeys(cfg.get("fkeys"))
+        self.adapter.set_motor_follows(cfg.get("motor_follows"))   # absent (surface d'avant le réglage) = AFV
         self.unknown_notes = set()              # notes de bouton sans nom, journalisées une fois (capture)
         # Répartition suivie : celle du PREMIER du groupe pour des surfaces liées (une surface élargie
         # n'a qu'une répartition), la sienne pour une surface indépendante — calculée par __init__.

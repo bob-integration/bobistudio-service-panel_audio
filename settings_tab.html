@@ -62,6 +62,12 @@
             <p class="meta">{{ _('service.control_surface.fkeys_help') }}</p>
             <div class="cs-grid" id="cs_fkeys"></div>
         </div>
+        <p class="meta"><strong>{{ _('service.control_surface.f_follows') }}</strong></p>
+        <label class="cs-check"><input type="checkbox" id="cs_f_follow_afv">
+            <span>{{ _('service.control_surface.f_follow_afv') }}</span></label>
+        <label class="cs-check"><input type="checkbox" id="cs_f_follow_vca">
+            <span>{{ _('service.control_surface.f_follow_vca') }}</span></label>
+        <p class="meta">{{ _('service.control_surface.follows_help') }}</p>
         <label class="cs-check"><input type="checkbox" id="cs_f_linked">
             <span>{{ _('service.control_surface.f_linked') }}</span></label>
         <p class="meta">{{ _('service.control_surface.linked_help') }}</p>
@@ -238,6 +244,9 @@
     $('cs_f_start').value = EDIT.start_page || 1;
     $('cs_f_enabled').checked = EDIT.enabled !== false;
     $('cs_f_linked').checked = EDIT.linked !== false;
+    const fol = Array.isArray(EDIT.motor_follows) ? EDIT.motor_follows : ['afv'];   // absent : surface d'avant le réglage = AFV
+    $('cs_f_follow_afv').checked = fol.indexOf('afv') >= 0;
+    $('cs_f_follow_vca').checked = fol.indexOf('vca') >= 0;
     fillSelect($('cs_f_profile'), (OPTS.profiles || []).map((p) => ({ value: p.id, label: T('profile.' + p.id) })), EDIT.profile);
     $('cs_f_profile').onchange = window.csFillFixed;
     fillSelect($('cs_f_console'), [{ value: '', label: T('none') }].concat((OPTS.consoles || []).map((c) => ({ value: c.ref, label: c.label }))), EDIT.console || '');
@@ -257,6 +266,7 @@
       listen_bus: $('cs_f_listen').value, layout: $('cs_f_layout').value, fixed_fader: $('cs_f_fixed').value, order: Number($('cs_f_order').value || 0),
       start_page: Number($('cs_f_start').value || 1), enabled: $('cs_f_enabled').checked, linked: $('cs_f_linked').checked,
       fkeys: readFkeys(),
+      motor_follows: ['afv', 'vca'].filter((k) => $('cs_f_follow_' + k).checked),
     };
     const r = EDIT && EDIT.id ? await send('PUT', '/api/control_surface/surfaces/' + encodeURIComponent(EDIT.id), body)
       : await send('POST', '/api/control_surface/surfaces', body);

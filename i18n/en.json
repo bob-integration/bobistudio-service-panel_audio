@@ -113,5 +113,10 @@
   "service.control_surface.key.cycle": "Loop (LOOP)",
   "service.control_surface.key.record": "Record ●",
   "service.control_surface.key.stop": "Stop ■",
-  "service.control_surface.key.play": "Play ▶"
+  "service.control_surface.key.play": "Play ▶",
+  "service.control_surface.f_follows": "The motor fader shows the real level",
+  "service.control_surface.f_follow_afv": "including audio follow video (AFV)",
+  "service.control_surface.f_follow_vca": "including the VCAs",
+  "service.control_surface.follows_help": "Nothing ticked: the fader shows its own setting. AFV: it moves down when AFV closes the strip; moving it holds the strip open while it is held, and it then sets the level from where the finger is. VCA: it shows the level including its VCAs; moving it sets the strip to reach that level (nothing happens while a VCA is at −∞).",
+  "service.control_surface.err.bad_motor_follows": "Invalid motor fader choice (AFV, VCA)."
 }

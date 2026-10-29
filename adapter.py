@@ -49,6 +49,13 @@ aussi sur l'afficheur de temps. Le reste est garé (cf. `_render_waiting`).
 Retour moteur : tant qu'un fader est TOUCHÉ, on ne lui renvoie AUCUNE position ; au relâcher, on renvoie la
 valeur de la console, même inchangée. Un mouvement reçu sans toucher vaut toucher pendant IMPLICIT_TOUCH_S.
 
+CE QUE MONTRE LE MOTEUR (réglage de la surface `motor_follows`, 2026-10-29) : la consigne du fader, plus, au choix,
+l'effet de l'AFV et celui des VCA — le niveau RÉEL du son. Défaut : AFV. Le geste reste lisible : avec les VCA, la
+position est le niveau réel et la consigne écrite en est déduite (VCA à −∞ : rien d'écrit, aucune consigne ne
+correspond) ; avec l'AFV, bouger un fader que l'AFV atténue la force OUVERTE tant qu'il est tenu (`afv.hold`, bail
+renouvelé toutes les HOLD_REFRESH_S, relâché au lâcher) — décision de l'utilisateur : toucher = reprendre la main.
+Le fader part alors de là où est le doigt : le son suit le doigt, sans saut.
+
 Rafraîchissement : la vue faders porte `rev`, qui change à CHAQUE écriture acceptée ; `update_faders` dit
 quand il a changé (égalité seulement) et la session relit alors le document.
 """
@@ -120,6 +127,9 @@ def operable_of(*arrangements):
 
 
 FIXED_FADER_DEFAULT = "pgm"
+MOTOR_FOLLOWS = ("afv", "vca")              # ce que le moteur ajoute à la consigne (cf. docstring)
+MOTOR_FOLLOWS_DEFAULT = ("afv",)
+HOLD_REFRESH_S = 0.4                        # bail `afv.hold` de la console : AFV_HOLD_S = 1 s (+ 1 s de ménage au plus)
 
 
 def parse_fixed_fader(v):
@@ -267,6 +277,10 @@ class Adapter:
         self.clock = ""             # afficheur de temps en service : l'heure (session), seuls les chiffres changés partent
         self.version = None
         self.rev = _NO_REV
+        self.follows = set(MOTOR_FOLLOWS_DEFAULT)
+        self.afv = {}               # id -> {gain_db, hold} : nœuds que l'AFV atténue ou qu'une surface tient (vue faders)
+        self.vca_of = {}            # id (tranche, bus, VCA) -> ses VCA directs (vue faders)
+        self.holding = {}           # id -> dernière écriture `afv.hold` vraie (bail en cours, tenu par CETTE surface)
 
     # ── entrées : console ─────────────────────────────────────────────────────────────────────
     def load_doc(self, doc):
@@ -326,6 +340,45 @@ class Adapter:
         self.operable = operable_of(arr, whole) & set(self.items)
         self._resolve_fixed()
 
+    def set_motor_follows(self, value):
+        self.follows = set(MOTOR_FOLLOWS_DEFAULT if value is None else [x for x in value if x in MOTOR_FOLLOWS])
+
+    def _vca_total(self, sid):
+        """Somme (dB) des VCA de `sid` et de leurs ancêtres, chacun une fois ; None si l'un est à −∞ (cm.vca_effect)."""
+        seen, todo, total = set(), list(self.vca_of.get(sid) or []), 0.0
+        while todo:
+            vid = todo.pop(0)
+            if vid in seen or vid not in self.gain:
+                continue
+            seen.add(vid)
+            todo += self.vca_of.get(vid) or []
+            lv = self.gain[vid]
+            if lv <= -120.0:
+                return None
+            total += lv
+        return total
+
+    def motor_db(self, sid):
+        """Niveau que montre le moteur : la consigne, plus l'AFV et / ou les VCA selon `motor_follows`."""
+        g = self.gain.get(sid, NEG_INF)
+        it = self.items.get(sid) or {}
+        if g == NEG_INF or it.get("kind") == "vca":
+            return g
+        if "vca" in self.follows:
+            t = self._vca_total(sid)
+            if t is None:
+                return NEG_INF
+            g += t
+        if "afv" in self.follows and sid in self.afv:
+            a = self.afv[sid].get("gain_db", 0.0)
+            if a <= -119.9:
+                return NEG_INF
+            g += a
+        return min(fl.FADER_MAX_DB, g)
+
+    def _hold_path(self, sid):
+        return self._base(sid) + ".afv.hold"
+
     def set_fixed_fader(self, value):
         self.fixed_fader = FIXED_FADER_DEFAULT if value is None else str(value)
         self._resolve_fixed()
@@ -361,10 +414,14 @@ class Adapter:
             if isinstance(f, dict):
                 self.gain[fid] = fl.from_wire(f.get("gain_db"))
                 self.muted[fid] = bool(f.get("mute"))
+                self.vca_of[fid] = list(f.get("vcas") or ([f["vca"]] if f.get("vca") else []))
         for vid, v in (view.get("vcas") or {}).items():
             if isinstance(v, dict):
                 self.gain[vid] = fl.from_wire(v.get("level_db"))
                 self.muted[vid] = bool(v.get("mute"))
+                self.vca_of[vid] = list(v.get("vcas") or ([v["vca"]] if v.get("vca") else []))
+        av = view.get("afv")
+        self.afv = {k: x for k, x in av.items() if isinstance(x, dict)} if isinstance(av, dict) else {}
         if "rev" in view:
             changed = self.rev is not _NO_REV and view["rev"] != self.rev
             self.rev = view["rev"]
@@ -473,18 +530,26 @@ class Adapter:
                 self.touched.discard(ch)
                 self.implicit.pop(ch, None)
                 self.sent.pop(("fader", ch), None)     # relâcher : on renvoie la console, même inchangée
+                writes += self._hold_release(self._fader_sid(ch))
             return writes, cmds
         if t == "fader":
             if ch not in self.touched:
                 self.implicit[ch] = self.now() + IMPLICIT_TOUCH_S
             self.sent.pop(("fader", ch), None)         # la position physique a bougé : à resynchroniser
-            if ch == mcu.MASTER_CHANNEL:
-                sid = self.master["id"] if (self.master and self.has_master) else None
-            else:
-                sid = self.active_at(ch) if ch is not None and ch < self.n else None
+            sid = self._fader_sid(ch)
             path = self._fader_path(sid) if sid else None
             if path and self._can(sid):
                 db = fl.from_14(ev.get("value", 0))
+                it = self.items.get(sid) or {}
+                if "vca" in self.follows and it.get("kind") != "vca" and db != NEG_INF:
+                    t = self._vca_total(sid)
+                    if t is None:                       # VCA à −∞ : aucune consigne ne donne cette position
+                        return writes, cmds
+                    db = min(fl.FADER_MAX_DB, db - t)
+                if "afv" in self.follows and (sid in self.afv or sid in self.holding) and it.get("kind") != "vca":
+                    if sid not in self.holding:         # bouger un fader atténué par l'AFV : on la tient ouverte
+                        writes.append(("set", self._hold_path(sid), True))
+                    self.holding[sid] = self.now()
                 self.gain[sid] = db
                 writes.append(("set", path, fl.to_wire(db)))
             return writes, cmds
@@ -801,9 +866,38 @@ class Adapter:
                 return [("set", "strips.%s.sends.%s.on" % (sid, s["id"]), s["on"])]
         return []
 
+    def _fader_sid(self, ch):
+        if ch == mcu.MASTER_CHANNEL:
+            return self.master["id"] if (self.master and self.has_master) else None
+        return self.active_at(ch) if ch is not None and ch < self.n else None
+
+    def _hold_release(self, sid):
+        if sid in self.holding:
+            del self.holding[sid]
+            if sid in self.items:
+                return [("set", self._hold_path(sid), False)]
+        return []
+
+    def _hold_tick(self):
+        """Bail `afv.hold` : renouvelé tant que le fader est tenu (toucher, ou mouvement depuis moins de
+        IMPLICIT_TOUCH_S), relâché sinon."""
+        out, now = [], self.now()
+        held = {self._fader_sid(c) for c in list(self.touched) + list(self.implicit) if self.motor_suppressed(c)}
+        for sid in list(self.holding):
+            if sid not in held:
+                out += self._hold_release(sid)
+            elif now - self.holding[sid] >= HOLD_REFRESH_S:
+                self.holding[sid] = now
+                out.append(("set", self._hold_path(sid), True))
+        return out
+
     def tick(self, force=False):
         """Écritures différées : l'appui simple en mode Trim, une fois la fenêtre du double appui passée
-        (`force` : tout de suite, quand un autre appui arrive)."""
+        (`force` : tout de suite, quand un autre appui arrive) ; le bail `afv.hold` des faders tenus."""
+        hold = self._hold_tick() if self.holding else []
+        return hold + self._tick_push(force)
+
+    def _tick_push(self, force=False):
         p = self.pending_push
         if not p or (not force and self.now() < p[2]):
             return []
@@ -892,7 +986,7 @@ class Adapter:
         for ch in range(self.n):
             sid = self.active_at(ch)
             if not self.motor_suppressed(ch):
-                v = fl.db_to_14(self.gain.get(sid, NEG_INF)) if sid and self._fader_path(sid) else 0
+                v = fl.db_to_14(self.motor_db(sid)) if sid and self._fader_path(sid) else 0
                 self._put(out, ("fader", ch), mcu.encode_fader(ch, v))
             top, bottom, color, ring = self._strip_view(ch, pv)
             if self.no_lcd:
@@ -909,7 +1003,7 @@ class Adapter:
             self._put(out, ("led", "select", ch), mcu.encode_led(mcu.strip_note("select", ch), bool(sid) and sid == self.selected))
         if self.has_master and not self.motor_suppressed(mcu.MASTER_CHANNEL):
             mid = self.master["id"] if self.master and self.master["id"] in self.operable else None
-            v = fl.db_to_14(self.gain.get(mid, NEG_INF)) if mid and self._fader_path(mid) else 0
+            v = fl.db_to_14(self.motor_db(mid)) if mid and self._fader_path(mid) else 0
             self._put(out, ("fader", mcu.MASTER_CHANNEL), mcu.encode_fader(mcu.MASTER_CHANNEL, v))
         if self.has_globals:
             for btn, mode in self.mode_buttons.items():     # 2e page de l'EQ : la LED clignote

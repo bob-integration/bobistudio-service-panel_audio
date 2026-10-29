@@ -113,5 +113,10 @@
   "service.control_surface.key.cycle": "Boucle (LOOP)",
   "service.control_surface.key.record": "Enregistrement ●",
   "service.control_surface.key.stop": "Stop ■",
-  "service.control_surface.key.play": "Lecture ▶"
+  "service.control_surface.key.play": "Lecture ▶",
+  "service.control_surface.f_follows": "Le fader motorisé montre le niveau réel",
+  "service.control_surface.f_follow_afv": "avec l'audio qui suit la vidéo (AFV)",
+  "service.control_surface.f_follow_vca": "avec les VCA",
+  "service.control_surface.follows_help": "Rien de coché : le fader montre son propre réglage. AFV : il descend quand l'AFV ferme la tranche ; le bouger la tient ouverte tant qu'on le tient, et il règle alors le niveau depuis là où est le doigt. VCA : il montre le niveau avec ses VCA ; le bouger règle la tranche pour obtenir ce niveau (rien ne se passe si un VCA est à −∞).",
+  "service.control_surface.err.bad_motor_follows": "Choix du fader motorisé invalide (AFV, VCA)."
 }
