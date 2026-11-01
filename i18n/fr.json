@@ -1,5 +1,5 @@
 {
-  "service.control_surface.label": "Surfaces de contrôle",
+  "service.control_surface.label": "Surfaces de contrôle audio",
   "service.control_surface.title": "Surfaces de contrôle de la console audio",
   "service.control_surface.intro": "Une surface est liée à UNE console et à UN opérateur : elle agit avec ses droits (zones de la console) et son PFL va dans son monitoring. Elle suit une répartition de la console (pages mêlant tranches, bus et VCA), la disposition générale par défaut ; ce que l'opérateur ne peut pas opérer garde sa place, inerte. Les boutons de vue « pistes » / « bus » sautent à la première banque de tranches / de bus.",
   "service.control_surface.enabled": "Service activé",
