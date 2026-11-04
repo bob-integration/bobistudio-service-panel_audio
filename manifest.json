@@ -4,7 +4,7 @@
   "nav_tab": "pupitres",
   "tab_group": "pupitres",
   "tab_order": 2,
-  "tab_template": "control_surface/settings_tab.html",
+  "tab_template": "panel_audio/settings_tab.html",
   "settings_keys": {
     "control_surface_enabled": {
       "type": "bool",
