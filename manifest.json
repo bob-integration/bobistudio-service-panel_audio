@@ -1,6 +1,7 @@
 {
   "id": "control_surface",
   "label": "Surfaces de contrôle audio",
+  "help": {"category": "control"},
   "nav_tab": "pupitres",
   "tab_group": "pupitres",
   "tab_order": 2,
