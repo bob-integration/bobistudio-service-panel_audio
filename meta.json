@@ -1,7 +1,10 @@
 {
-  "version": "0.1.21",
+  "version": "0.1.22",
   "published_at": "2026-10-29",
   "changes": {
+    "Version minimale du cœur déclarée (0.1.22)": [
+      "Le manifeste déclare `requires.core_min` = 0.9.9 : l'orchestrateur refuse de l'installer sur un cœur plus ancien et le dit. Valeur = le cœur avec lequel le code actuel a été fait ; le service tourne DANS l'orchestrateur et importe `app.*`."
+    ],
     "Fader motorisé : le niveau réel (0.1.21)": [
       "★ Nouveau réglage de la surface « Le fader motorisé montre le niveau réel » : avec l'AFV (par défaut), le fader descend quand l'audio suit la vidéo ferme la tranche, au rythme de la transition ; avec les VCA, il montre le niveau avec ses VCA.",
       "★ Bouger un fader que l'AFV atténue la tient ouverte tant qu'on le tient : il règle alors le niveau depuis là où est le doigt, sans saut. Au lâcher, l'AFV suit de nouveau le tally ; si la surface perd la liaison en plein geste, la console relâche d'elle-même.",
